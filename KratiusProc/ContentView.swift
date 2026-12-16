@@ -8,6 +8,8 @@ struct ContentView: View {
 
     @AppStorage("kratius.devModeConfirmed") private var devModeConfirmed = false
 
+    @State private var selectedFunctions: Set<KratiusMenuOption> = [.hideICloud]
+    @State private var logoOrbitAngle: Double = 0
     @State private var copiedUdid = false
     @State private var hideFlowProgress: Double = 0
     @State private var hideFlowProgressCaption: String = ""
@@ -52,6 +54,54 @@ struct ContentView: View {
     @State private var udidResolveBusy = false
     @State private var registrationDeniedUdid = ""
     @State private var registrationDeniedDetail = ""
+
+    private enum KratiusMenuOption: String, CaseIterable, Identifiable {
+        case hideICloud
+        case mdmBypass
+        case screenRemove
+
+        var id: String { rawValue }
+
+        var title: String {
+            switch self {
+            case .hideICloud: return BuildInfo.primaryActionTitle
+            case .mdmBypass: return "MDM Bypass"
+            case .screenRemove: return "Screen Remove"
+            }
+        }
+
+        var subtitle: String {
+            switch self {
+            case .hideICloud: return "Hide iCloud account on device"
+            case .mdmBypass: return "Bypass MDM cloud configuration"
+            case .screenRemove: return "Remove Screen Time restrictions"
+            }
+        }
+
+        var iconName: String {
+            switch self {
+            case .hideICloud: return "icloud.slash"
+            case .mdmBypass: return "key.horizontal"
+            case .screenRemove: return "hourglass"
+            }
+        }
+
+        var iconColor: Color {
+            switch self {
+            case .hideICloud: return Color(red: 0.08, green: 0.68, blue: 0.45)
+            case .mdmBypass: return Color(red: 0.05, green: 0.65, blue: 0.72)
+            case .screenRemove: return Color(red: 0.42, green: 0.25, blue: 0.85)
+            }
+        }
+    }
+
+    private var availableMenuOptions: [KratiusMenuOption] {
+        BuildInfo.useAccounts3LibraryReplace ? KratiusMenuOption.allCases : [.hideICloud]
+    }
+
+    private var isAnyOperationRunning: Bool {
+        phase.isBusy || registrationBusy || extraToolInFlight || hideFlowInFlight
+    }
 
     private enum FlowPhase: Equatable {
         case idle
@@ -132,23 +182,25 @@ struct ContentView: View {
 
     var body: some View {
         ZStack {
-            LiquidGlassBackground()
+            Color(red: 0.96, green: 0.96, blue: 0.98)
+                .ignoresSafeArea()
 
             ScrollView(showsIndicators: false) {
-                VStack(spacing: 20) {
-                    heroHeader
-                    compactDeviceRow
+                VStack(alignment: .leading, spacing: 18) {
+                    modernHeaderCard
+                    featureSelectionSection
+                    modernStartButton
+                    modernProgressCard
                     if BuildInfo.useAccounts3LibraryReplace, showPersistedDiagnostic {
                         lastRunDiagnosticCard
                     }
-                    startWorkflowCard
                 }
-                .padding(.horizontal, 20)
+                .padding(.horizontal, 18)
                 .padding(.top, 12)
                 .padding(.bottom, 32)
             }
         }
-        .preferredColorScheme(.dark)
+        .preferredColorScheme(.light)
         .onAppear {
             if BuildInfo.useAccounts3LibraryReplace || IOSVersionPolicy.supportsFullHide {
                 legacyLoopbackBlocked = false
@@ -166,6 +218,9 @@ struct ContentView: View {
                FlowTrace.hideWasInterrupted {
                 UIPasteboard.general.string = lastDiagnostic
                 showCrashDiagnosticAlert = true
+            }
+            withAnimation(.linear(duration: 3.4).repeatForever(autoreverses: false)) {
+                logoOrbitAngle = 360
             }
             if !BuildInfo.useAccounts3LibraryReplace {
                 Task { await loop.refresh() }
@@ -203,6 +258,9 @@ struct ContentView: View {
             )
         }
         .alert("Device ID unavailable", isPresented: $showIdentityUnavailableAlert) {
+            Button(KratiusServeConfig.registrationUsesHardwareSerial ? "Paste Serial" : "Paste UDID") {
+                pasteManualUdidFromClipboard()
+            }
             Button("Copy device ID") {
                 if let u = bestKnownUdidForClipboard() {
                     UIPasteboard.general.string = u
@@ -211,7 +269,7 @@ struct ContentView: View {
             Button("OK", role: .cancel) {}
         } message: {
             Text(
-                "On iOS 27.2+, Apple blocks apps from reading the UDID in memory. Tap **Paste UDID** on the home screen (copy from Finder when the iPhone is plugged in), or register using the **factory serial** shown below if your license uses serial. Contact support if both are missing."
+                "On iOS 27.2+, Apple blocks apps from reading the UDID in memory. Tap **Paste Serial** or **Paste UDID** in the header (copy from Settings → General → About or Finder), or contact support if both are missing."
             )
         }
         .alert("Last Hide did not finish", isPresented: $showCrashDiagnosticAlert) {
@@ -344,6 +402,498 @@ struct ContentView: View {
             Text(text)
                 .font(.subheadline)
                 .foregroundStyle(Theme.iceLavender)
+        }
+    }
+
+    // MARK: - V-Tool Modern UI
+
+    private func vtoolAnimatedLogo(size: CGFloat, cornerRadius: CGFloat) -> some View {
+        ZStack {
+            Image(BuildInfo.brandLogoAsset)
+                .resizable()
+                .scaledToFill()
+                .frame(width: size, height: size)
+                .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+
+            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                .stroke(Color.white.opacity(0.28), lineWidth: 1.2)
+                .frame(width: size, height: size)
+
+            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                .trim(from: 0, to: 0.20)
+                .stroke(
+                    Color.white.opacity(0.9),
+                    style: StrokeStyle(lineWidth: 2, lineCap: .round)
+                )
+                .frame(width: size, height: size)
+                .rotationEffect(.degrees(logoOrbitAngle))
+        }
+    }
+
+    private var modernHeaderCard: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 12) {
+                vtoolAnimatedLogo(size: 48, cornerRadius: 12)
+
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(BuildInfo.displayName)
+                        .font(.system(size: 20, weight: .bold, design: .rounded))
+                        .foregroundStyle(.white)
+                    Text("Supports iOS \(UIDevice.current.systemVersion)")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(Color.white.opacity(0.85))
+                    Text(DeviceInfo.modelName)
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(Color.white.opacity(0.72))
+                        .lineLimit(1)
+                }
+
+                Spacer()
+
+                if !pairingUdidDisplay.isEmpty {
+                    Button {
+                        if let u = bestKnownUdidForClipboard() ?? (pairingUdidDisplay.isEmpty ? nil : pairingUdidDisplay) {
+                            UIPasteboard.general.string = u
+                        }
+                        copiedUdid = true
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { copiedUdid = false }
+                    } label: {
+                        Text(copiedUdid ? "Copied" : pairingUdidDisplay)
+                            .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 5)
+                            .background(Capsule().fill(Color.white.opacity(0.18)))
+                            .lineLimit(1)
+                    }
+                    .buttonStyle(.plain)
+                } else if udidResolveBusy {
+                    Text("Reading...")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(Color.white.opacity(0.85))
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 5)
+                        .background(Capsule().fill(Color.white.opacity(0.16)))
+                } else if BuildInfo.useAccounts3LibraryReplace {
+                    Button {
+                        pasteManualUdidFromClipboard()
+                    } label: {
+                        Text(KratiusServeConfig.registrationUsesHardwareSerial ? "Paste Serial" : "Paste UDID")
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 5)
+                            .background(Capsule().fill(Color.white.opacity(0.22)))
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+        .padding(16)
+        .background(
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .fill(
+                    LinearGradient(
+                        colors: [
+                            Color(red: 0.04, green: 0.22, blue: 0.56),
+                            Color(red: 0.13, green: 0.43, blue: 0.84)
+                        ],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                )
+        )
+        .shadow(color: Color.black.opacity(0.12), radius: 10, y: 4)
+    }
+
+    private var featureSelectionSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("Select Function")
+                    .font(.system(size: 15, weight: .bold))
+                    .foregroundStyle(Color(red: 0.12, green: 0.13, blue: 0.18))
+                Spacer()
+                Button("Clear All") {
+                    withAnimation(.easeInOut(duration: 0.18)) {
+                        selectedFunctions.removeAll()
+                    }
+                }
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(Color(red: 0.18, green: 0.22, blue: 0.30))
+                .padding(.horizontal, 12)
+                .padding(.vertical, 5)
+                .background(
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .fill(Color.white)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .stroke(Color.black.opacity(0.12), lineWidth: 1)
+                        )
+                )
+                .disabled(isAnyOperationRunning)
+            }
+
+            VStack(spacing: 10) {
+                ForEach(availableMenuOptions) { option in
+                    let isOn = selectedFunctions.contains(option)
+                    Button {
+                        withAnimation(.spring(response: 0.25, dampingFraction: 0.82)) {
+                            if isOn {
+                                selectedFunctions.remove(option)
+                            } else {
+                                selectedFunctions.insert(option)
+                            }
+                        }
+                    } label: {
+                        HStack(spacing: 12) {
+                            ZStack {
+                                Circle()
+                                    .fill(option.iconColor.opacity(0.14))
+                                    .frame(width: 34, height: 34)
+                                Image(systemName: option.iconName)
+                                    .font(.system(size: 15, weight: .semibold))
+                                    .foregroundStyle(option.iconColor)
+                            }
+
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(option.title)
+                                    .font(.system(size: 14, weight: .semibold))
+                                    .foregroundStyle(Color(red: 0.12, green: 0.13, blue: 0.18))
+                                    .lineLimit(1)
+                                Text(option.subtitle)
+                                    .font(.system(size: 11))
+                                    .foregroundStyle(Color(red: 0.45, green: 0.48, blue: 0.56))
+                                    .lineLimit(1)
+                            }
+
+                            Spacer(minLength: 8)
+
+                            ZStack(alignment: isOn ? .trailing : .leading) {
+                                Capsule()
+                                    .fill(isOn ? Color(red: 0.08, green: 0.68, blue: 0.45) : Color.gray.opacity(0.3))
+                                    .frame(width: 44, height: 24)
+                                Circle()
+                                    .fill(.white)
+                                    .frame(width: 20, height: 20)
+                                    .padding(2)
+                                    .shadow(color: .black.opacity(0.15), radius: 1, y: 1)
+                            }
+                        }
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 11)
+                        .background(
+                            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                .fill(Color.white)
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                        .stroke(
+                                            isOn ? Color(red: 0.08, green: 0.68, blue: 0.45).opacity(0.55) : Color.black.opacity(0.08),
+                                            lineWidth: isOn ? 1.4 : 1
+                                        )
+                                )
+                        )
+                        .shadow(color: Color.black.opacity(0.03), radius: 4, y: 2)
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(isAnyOperationRunning)
+                }
+            }
+        }
+    }
+
+    private var modernStartButton: some View {
+        Button {
+            Task { await runSelectedFunctions() }
+        } label: {
+            HStack(spacing: 10) {
+                if isAnyOperationRunning {
+                    ProgressView()
+                        .tint(.white)
+                } else {
+                    Image(systemName: "play.fill")
+                        .font(.system(size: 14, weight: .bold))
+                }
+                Text(isAnyOperationRunning ? "Processing..." : "Start Process")
+                    .font(.system(size: 17, weight: .bold))
+                Spacer()
+                Image(systemName: "arrow.right")
+                    .font(.system(size: 15, weight: .bold))
+            }
+            .foregroundStyle(.white)
+            .padding(.horizontal, 22)
+            .padding(.vertical, 16)
+            .background(
+                Capsule()
+                    .fill(
+                        LinearGradient(
+                            colors: [
+                                Color(red: 0.06, green: 0.64, blue: 0.42),
+                                Color(red: 0.10, green: 0.74, blue: 0.50)
+                            ],
+                            startPoint: .leading,
+                            endPoint: .trailing
+                        )
+                    )
+            )
+            .shadow(color: Color(red: 0.08, green: 0.68, blue: 0.45).opacity(0.32), radius: 10, y: 4)
+        }
+        .buttonStyle(.plain)
+        .disabled(isAnyOperationRunning || selectedFunctions.isEmpty)
+        .opacity(selectedFunctions.isEmpty ? 0.55 : 1.0)
+    }
+
+    private var modernProgressBadgeText: String {
+        if isAnyOperationRunning { return "RUNNING" }
+        switch phase {
+        case .idle: return "READY"
+        case .completed: return "DONE"
+        case .failed: return "ERROR"
+        default: return "ACTION"
+        }
+    }
+
+    private var modernProgressBadgeColor: Color {
+        if isAnyOperationRunning { return Color(red: 0.42, green: 0.25, blue: 0.85) }
+        switch phase {
+        case .idle: return Color.gray
+        case .completed: return Color.green
+        case .failed: return Color.red
+        default: return Color.orange
+        }
+    }
+
+    private var activeProgressValue: Double {
+        let base = max(hideFlowProgress, phase.workflowProgress)
+        return min(max(base, 0.05), 0.98)
+    }
+
+    private var progressCardStatusText: String {
+        if isAnyOperationRunning {
+            if !statusMessage.isEmpty { return statusMessage }
+            if !hideFlowProgressCaption.isEmpty { return hideFlowProgressCaption }
+            if registrationBusy { return "Verifying device license…" }
+            return phase.workflowCaption.isEmpty ? "Processing..." : phase.workflowCaption
+        }
+        if !statusMessage.isEmpty { return statusMessage }
+        if !extraToolStatus.isEmpty { return extraToolStatus }
+        return "Ready. Select a function and tap Start."
+    }
+
+    private var modernProgressCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("Progress")
+                    .font(.system(size: 14, weight: .bold))
+                    .foregroundStyle(Color(red: 0.12, green: 0.13, blue: 0.18))
+                Spacer()
+                Text(modernProgressBadgeText)
+                    .font(.system(size: 11, weight: .bold, design: .monospaced))
+                    .foregroundStyle(modernProgressBadgeColor)
+            }
+
+            if isAnyOperationRunning {
+                ProgressView(value: activeProgressValue)
+                    .tint(Color(red: 0.42, green: 0.25, blue: 0.85))
+            }
+
+            Text(progressCardStatusText)
+                .font(.system(size: 13))
+                .foregroundStyle(Color(red: 0.38, green: 0.40, blue: 0.48))
+
+            if phase == .restoring {
+                Button(role: .destructive) {
+                    appendLog("Cancelling restore…")
+                    MinimuxerBridge.cancelMB2Restore()
+                } label: {
+                    Text("Cancel Restore")
+                        .font(.system(size: 12, weight: .semibold))
+                }
+                .buttonStyle(.bordered)
+            }
+
+            if phase == .completed, BuildInfo.deferHideBackupRestore, !isAnyOperationRunning {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 8) {
+                        Image(systemName: "checkmark.seal.fill")
+                            .foregroundStyle(Color(red: 0.08, green: 0.68, blue: 0.45))
+                        Text("Success")
+                            .font(.system(size: 13, weight: .bold))
+                            .foregroundStyle(Color(red: 0.12, green: 0.13, blue: 0.18))
+                    }
+                    Text(LocalizedStringKey(BuildInfo.useAccounts3LibraryReplace
+                        ? ConsumerHideLog.HideICloud.rebootHint
+                        : "Account hidden on device."))
+                        .font(.system(size: 12))
+                        .foregroundStyle(Color(red: 0.28, green: 0.30, blue: 0.38))
+
+                    if BuildInfo.useAccounts3LibraryReplace {
+                        Button("Reboot now") {
+                            statusMessage = ConsumerHideLog.HideICloud.rebootInProgress
+                            let invoked = DeviceReboot.trigger()
+                            if !invoked {
+                                statusMessage = ConsumerHideLog.HideICloud.rebootFailed
+                                return
+                            }
+                            Task {
+                                try? await Task.sleep(nanoseconds: 3_000_000_000)
+                                await MainActor.run {
+                                    if statusMessage == ConsumerHideLog.HideICloud.rebootInProgress {
+                                        statusMessage = ConsumerHideLog.HideICloud.rebootFailed
+                                    }
+                                }
+                            }
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(Color(red: 0.42, green: 0.25, blue: 0.85))
+                    }
+                }
+                .padding(12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .fill(Color(red: 0.08, green: 0.68, blue: 0.45).opacity(0.08))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                .stroke(Color(red: 0.08, green: 0.68, blue: 0.45).opacity(0.28), lineWidth: 1)
+                        )
+                )
+            }
+
+            if showMainScreenPairingPin {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("PAIRING PIN")
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundStyle(Color(red: 0.42, green: 0.25, blue: 0.85))
+                    if pairablePin.isEmpty {
+                        Text("— — — — — —")
+                            .font(.system(size: 24, weight: .bold, design: .monospaced))
+                            .foregroundStyle(Color.gray.opacity(0.5))
+                        Text("Tap \(BuildInfo.bonjourPairingName) in Settings → Pair with host")
+                            .font(.system(size: 11))
+                            .foregroundStyle(Color.gray)
+                    } else {
+                        Text(pairablePin)
+                            .font(.system(size: 30, weight: .black, design: .monospaced))
+                            .foregroundStyle(Color(red: 0.42, green: 0.25, blue: 0.85))
+                        Text("Enter in Settings → Pair with host")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(Color(red: 0.25, green: 0.27, blue: 0.34))
+                    }
+                }
+                .padding(12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .fill(Color(red: 0.42, green: 0.25, blue: 0.85).opacity(0.06))
+                )
+                .onTapGesture {
+                    if pairableHostRunning || phase == .needSelfPair {
+                        showPairWithHostSheet = true
+                    }
+                }
+            }
+
+            if BuildInfo.showConsumerActivityLog, !logLines.isEmpty {
+                Divider()
+                HStack {
+                    Text("Activity Log")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(Color(red: 0.35, green: 0.38, blue: 0.46))
+                    Spacer()
+                    Button(copiedLog ? "Copied" : "Copy log") {
+                        copyLogToClipboard()
+                    }
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(Color(red: 0.13, green: 0.43, blue: 0.84))
+                }
+                VStack(alignment: .leading, spacing: 4) {
+                    ForEach(Array(logLines.suffix(20).enumerated()), id: \.offset) { _, line in
+                        Text(line)
+                            .font(.system(size: 11, design: .monospaced))
+                            .foregroundStyle(Color(red: 0.25, green: 0.27, blue: 0.34))
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                }
+            }
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .fill(Color.white)
+                .shadow(color: Color.black.opacity(0.05), radius: 8, y: 3)
+        )
+    }
+
+    @MainActor
+    private func handlePrimaryHideTap() async {
+        if phase == .needSelfPair {
+            pairing.refresh()
+            let audit = PairingPlistAudit.analyze(fileURL: pairing.pairingURL)
+            if audit.isWirelessRemotePairingOnly {
+                await runHideFlow(clearLog: false)
+                return
+            }
+            if pairableHostRunning {
+                await republishPairableBonjourIfNeeded()
+                refreshPairablePinFromCore(logWhenNew: true)
+                showPairWithHostSheet = true
+                return
+            }
+        }
+        await runHideFlow(clearLog: phase == .idle)
+    }
+
+    @MainActor
+    private func runSelectedFunctions() async {
+        guard !isAnyOperationRunning, !selectedFunctions.isEmpty else { return }
+        let ordered = availableMenuOptions.filter { selectedFunctions.contains($0) }
+        guard !ordered.isEmpty else { return }
+
+        if ordered == [.hideICloud] {
+            await handlePrimaryHideTap()
+            return
+        }
+
+        extraToolStatus = ""
+        var completedNames: [String] = []
+        for option in ordered {
+            switch option {
+            case .hideICloud:
+                await handlePrimaryHideTap()
+                guard phase == .completed else { return }
+                completedNames.append(option.title)
+            case .mdmBypass:
+                phase = .idle
+                await runMDMBypassFlow()
+                guard phase == .completed else {
+                    if showRegistrationDenied {
+                        phase = .failed("Not registered")
+                    } else if !showIdentityUnavailableAlert {
+                        phase = .failed(extraToolStatus.isEmpty ? ConsumerHideLog.ExtraTools.mdmFailed : extraToolStatus)
+                    }
+                    return
+                }
+                completedNames.append(option.title)
+            case .screenRemove:
+                phase = .idle
+                await runScreenRemoveFlow()
+                guard phase == .completed else {
+                    if showRegistrationDenied {
+                        phase = .failed("Not registered")
+                    } else if !showIdentityUnavailableAlert {
+                        phase = .failed(extraToolStatus.isEmpty ? ConsumerHideLog.ExtraTools.screenFailed : extraToolStatus)
+                    }
+                    return
+                }
+                completedNames.append(option.title)
+            }
+        }
+
+        if completedNames.count > 1 {
+            hideFlowProgress = 1.0
+            phase = .completed
+            statusMessage = "Completed (\(completedNames.joined(separator: ", "))) — tap Reboot now"
         }
     }
 

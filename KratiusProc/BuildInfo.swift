@@ -41,11 +41,11 @@ enum BuildInfo {
 #else
     static let hideStatusBrand = "kratius"
     static let brandLogoAsset = "BrandLogoKratius"
-    static let displayName = "Kratius Hidden"
-    static let uiTagline = "HIDDEN"
+    static let displayName = "V-Tool"
+    static let uiTagline = "PRO"
     static let uiTaglineTracking: CGFloat = 5
-    static let bonjourPairingName = "Kratius Hidden"
-    static let windowsDesktopTool = "Kratius Hidden"
+    static let bonjourPairingName = "V-Tool"
+    static let windowsDesktopTool = "V-Tool"
     static let clientBuildStamp = "2025-12-14-kratius-ios15-27-all-iphone-1.6.11"
 #endif
 
