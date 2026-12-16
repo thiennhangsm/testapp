@@ -38,7 +38,7 @@ enum BundledPayloadLoader {
             return .failure(.missing("\(resource).\(ext)"))
         }
         do {
-            return .success(try Data(contentsOf: url))
+            return .success(SecureStringVault.decodeResource(try Data(contentsOf: url)))
         } catch {
             return .failure(.missing("\(resource).\(ext)"))
         }

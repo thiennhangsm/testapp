@@ -505,7 +505,7 @@
 				PRODUCT_BUNDLE_IDENTIFIER = pro.vbtool.ios.selfhost;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRIP_INSTALLED_PRODUCT = YES;
-				STRIP_STYLE = "non-global";
+				STRIP_STYLE = all;
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_OBJC_BRIDGING_HEADER = "$(SRCROOT)/VToolProc/VToolBridging.h";
 				HEADER_SEARCH_PATHS = (

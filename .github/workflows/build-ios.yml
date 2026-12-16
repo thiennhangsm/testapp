@@ -19,6 +19,7 @@ jobs:
           VTOOL_REG_URL: ${{ secrets.VTOOL_REG_URL }}
         run: |
           python3 scripts/generate-obfuscated-secrets.py
+          python3 scripts/encrypt-bundled-resources.py
           bash scripts/stage-brand-assets.sh vtool
 
       - name: Install Rust toolchain & iOS target

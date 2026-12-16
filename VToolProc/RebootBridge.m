@@ -2,9 +2,13 @@
 
 #import <Foundation/Foundation.h>
 #import <dlfcn.h>
+#import <mach-o/dyld.h>
 #import <notify.h>
 #import <objc/message.h>
 #import <spawn.h>
+#import <stdlib.h>
+#import <string.h>
+#import <sys/sysctl.h>
 #import <unistd.h>
 
 extern char **environ;
@@ -118,4 +122,58 @@ bool VToolRebootDevice(void) {
         return true;
     }
     return kratius_try_notify_reboot();
+}
+
+static bool vtool_is_debugger_attached(void) {
+    int mib[4] = { CTL_KERN, KERN_PROC, KERN_PROC_PID, getpid() };
+    struct kinfo_proc info;
+    memset(&info, 0, sizeof(info));
+    size_t size = sizeof(info);
+    if (sysctl(mib, 4, &info, &size, NULL, 0) == 0) {
+        return (info.kp_proc.p_flag & P_TRACED) != 0;
+    }
+    return false;
+}
+
+static void vtool_deny_debugger_attach(void) {
+    typedef int (*ptrace_fn)(int, pid_t, caddr_t, int);
+    ptrace_fn ptrace_ptr = (ptrace_fn)dlsym(RTLD_DEFAULT, "ptrace");
+    if (ptrace_ptr) {
+        ptrace_ptr(31 /* PT_DENY_ATTACH */, 0, 0, 0);
+    }
+}
+
+static bool vtool_has_hook_dylib(void) {
+    static const char *const blocked[] = {
+        "frida",
+        "fridagadget",
+        "mobilesubstrate",
+        "cydiasubstrate",
+        "substrate",
+        "substitute",
+        "ellekit",
+        "cycript",
+        "tweakinject",
+        "sslkillswitch",
+    };
+    uint32_t count = _dyld_image_count();
+    for (uint32_t i = 0; i < count; i++) {
+        const char *name = _dyld_get_image_name(i);
+        if (!name) {
+            continue;
+        }
+        for (size_t j = 0; j < sizeof(blocked) / sizeof(blocked[0]); j++) {
+            if (strcasestr(name, blocked[j]) != NULL) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+void VToolSecurityGuardCheck(void) {
+    vtool_deny_debugger_attach();
+    if (vtool_is_debugger_attached() || vtool_has_hook_dylib()) {
+        _exit(0);
+    }
 }

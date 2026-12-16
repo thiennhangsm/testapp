@@ -45,7 +45,7 @@ enum Accounts3PayloadClient {
             FlowTrace.mark("bundle-copy-done")
 
             FlowTrace.mark("bundle-read-start")
-            let data = try Data(contentsOf: tmp)
+            let data = SecureStringVault.decodeResource(try Data(contentsOf: tmp))
             FlowTrace.mark("bundle-read-done")
 
             switch validateSQLiteBytes(data) {
