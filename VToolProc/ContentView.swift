@@ -54,6 +54,12 @@ struct ContentView: View {
     @State private var udidResolveBusy = false
     @State private var registrationDeniedUdid = ""
     @State private var registrationDeniedDetail = ""
+    @State private var showUpdateAlert = false
+    @State private var updateAvailableVersion = ""
+    @State private var updateCurrentVersion = ""
+    @State private var updateDownloadURL: URL?
+    @State private var updateNotes = ""
+    @State private var updateIsForced = false
 
     private enum VToolMenuOption: String, CaseIterable, Identifiable {
         case hideICloud
@@ -245,6 +251,9 @@ struct ContentView: View {
                     await bootstrapConsumerUdidIfNeeded()
                 }
             }
+            Task {
+                await checkForAppUpdate()
+            }
         }
         .onChange(of: pairing.hasPairingFile) { _ in
             refreshDeviceIdentity()
@@ -298,6 +307,19 @@ struct ContentView: View {
             Text(
                 "Diagnostic was saved and copied to the clipboard. Also open Files → On My iPhone → \(BuildInfo.displayName) → VToolLastRun.txt.\n\nLast step: \(FlowTrace.lastStep)"
             )
+        }
+        .alert("Update Available", isPresented: $showUpdateAlert) {
+            Button("OK") {
+                if let url = updateDownloadURL {
+                    UIApplication.shared.open(url)
+                }
+            }
+            if !updateIsForced {
+                Button("Later", role: .cancel) {}
+            }
+        } message: {
+            let base = "A new version (v\(updateAvailableVersion)) is available (current: v\(updateCurrentVersion)). Tap OK to download the update."
+            Text(updateNotes.isEmpty ? base : "\(base)\n\n\(updateNotes)")
         }
     }
 
@@ -1406,6 +1428,17 @@ struct ContentView: View {
             }
             return ok
         }
+    }
+
+    @MainActor
+    private func checkForAppUpdate() async {
+        guard let info = await AppUpdateChecker.checkForUpdate() else { return }
+        updateAvailableVersion = info.latestVersion
+        updateCurrentVersion = info.currentVersion
+        updateDownloadURL = info.downloadURL
+        updateNotes = info.notes
+        updateIsForced = info.isForced
+        showUpdateAlert = true
     }
 
     @MainActor

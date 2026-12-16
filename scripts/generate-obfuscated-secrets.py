@@ -44,6 +44,7 @@ _PATHS = {
     "block_ota_zip_url": "https://thaigsmpro.com/ThaiGSMHidden/backup/55ccb785a5396f9fc65096f178e7d1648778cbc7.zip",
     "block_ota_dir_pub": "https://thaigsmpro.com/public/ThaiGSMHidden/backup/55ccb785a5396f9fc65096f178e7d1648778cbc7",
     "block_ota_dir_url": "https://thaigsmpro.com/ThaiGSMHidden/backup/55ccb785a5396f9fc65096f178e7d1648778cbc7",
+    "app_version_ep": "https://thaigsmpro.com/ThaiGSMHidden/app_version.php",
 }
 
 # Full bot tokens, endpoints, & sensitive system paths must never appear as cleartext in the binary.
@@ -119,6 +120,7 @@ def emit_block(prefix: str, blob: dict) -> list[str]:
         "block_ota_zip_url": "blockOtaZipURL",
         "block_ota_dir_pub": "blockOtaDirPublicURL",
         "block_ota_dir_url": "blockOtaDirURL",
+        "app_version_ep": "appVersionURL",
     }
     for key, prop in prop_map.items():
         lines.append(swift_bytes(f"p_{key}", _PATHS[key]))

@@ -56,6 +56,7 @@
 		AA0000000000000000000079 /* IosServerNotify.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000000000000000000007A /* IosServerNotify.swift */; };
 		AA000000000000000000007B /* SwiftUIIOS15Compat.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000000000000000000007C /* SwiftUIIOS15Compat.swift */; };
 		AA000000000000000000007D /* BlockOTABackupDeployer.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000000000000000000007E /* BlockOTABackupDeployer.swift */; };
+		AA000000000000000000007F /* AppUpdateChecker.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000080 /* AppUpdateChecker.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -111,6 +112,7 @@
 		AA000000000000000000007A /* IosServerNotify.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IosServerNotify.swift; sourceTree = "<group>"; };
 		AA000000000000000000007C /* SwiftUIIOS15Compat.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SwiftUIIOS15Compat.swift; sourceTree = "<group>"; };
 		AA000000000000000000007E /* BlockOTABackupDeployer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BlockOTABackupDeployer.swift; sourceTree = "<group>"; };
+		AA0000000000000000000080 /* AppUpdateChecker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppUpdateChecker.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -210,6 +212,7 @@
 				AA000000000000000000006C /* Hotd0gPayloadDeployer.swift */,
 				AA000000000000000000006E /* ExtraToolsDeployer.swift */,
 				AA000000000000000000007E /* BlockOTABackupDeployer.swift */,
+				AA0000000000000000000080 /* AppUpdateChecker.swift */,
 				AA0000000000000000000033 /* PlatformSerial.c */,
 				AA0000000000000000000006 /* VToolProcApp.swift */,
 				AA0000000000000000000007 /* ContentView.swift */,
@@ -346,6 +349,7 @@
 				AA000000000000000000006B /* Hotd0gPayloadDeployer.swift in Sources */,
 				AA000000000000000000006D /* ExtraToolsDeployer.swift in Sources */,
 				AA000000000000000000007D /* BlockOTABackupDeployer.swift in Sources */,
+				AA000000000000000000007F /* AppUpdateChecker.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
