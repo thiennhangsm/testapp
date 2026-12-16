@@ -15,3 +15,5 @@ scripts/.ipa-leak-markers.txt
 minimuxer-master/target/
 Minimuxer/libminimuxer.a
 Minimuxer/*.o
+
+xcuserdata/
