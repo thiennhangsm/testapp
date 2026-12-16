@@ -15,10 +15,10 @@
 
 ssize_t fsgetpath(char *buf, size_t buflen, fsid_t *fsid, uint64_t objid);
 
-typedef void *xpc_object_t;
-typedef xpc_object_t (*xpc_string_create_fn)(const char *);
+typedef void *kr_xpc_obj_t;
+typedef kr_xpc_obj_t (*xpc_string_create_fn)(const char *);
 
-static xpc_object_t kratius_xpc_string_create(const char *str) {
+static kr_xpc_obj_t kratius_xpc_string_create(const char *str) {
     static xpc_string_create_fn create_fn;
     static void *xpc_lib;
     if (!create_fn) {
@@ -34,7 +34,7 @@ static xpc_object_t kratius_xpc_string_create(const char *str) {
 
 typedef void *(*cq_create_fn)(void);
 typedef void (*cq_set_u64_fn)(void *, uint64_t);
-typedef void (*cq_set_ids_fn)(void *, xpc_object_t);
+typedef void (*cq_set_ids_fn)(void *, kr_xpc_obj_t);
 typedef void *(*cq_result_fn)(void *);
 typedef void (*cq_free_fn)(void *);
 typedef char *(*cq_token_fn)(void *);
@@ -151,7 +151,7 @@ int64_t wq_grant(NSString *target, NSString *group, BOOL alt_flags) {
     }
 
     set_class(query, 7);
-    xpc_object_t identifier = kratius_xpc_string_create(group.UTF8String);
+    kr_xpc_obj_t identifier = kratius_xpc_string_create(group.UTF8String);
     if (!identifier) {
         set_error(@"xpc_string_create unavailable");
         free_query(query);
