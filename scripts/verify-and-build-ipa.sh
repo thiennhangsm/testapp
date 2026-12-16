@@ -103,11 +103,13 @@ build_flavor() {
       echo "FAIL: Accounts3.sqlite missing inside $ipa_name"
       exit 1
     fi
-    for plist in CloudConfigurationDetails.plist com.apple.ScreenTimeAgent.plist com.apple.purplebuddy.plist; do
-      if [[ -f "dist-ci/Payload/VToolProc.app/$plist" ]]; then
-        echo "OK: $plist embedded in $ipa_name"
+    for base in CloudConfigurationDetails com.apple.ScreenTimeAgent com.apple.purplebuddy; do
+      if [[ -f "dist-ci/Payload/VToolProc.app/$base.vtpk" ]]; then
+        echo "OK: $base.vtpk embedded in $ipa_name"
+      elif [[ -f "dist-ci/Payload/VToolProc.app/$base.plist" ]]; then
+        echo "OK: $base.plist embedded in $ipa_name"
       else
-        echo "FAIL: $plist missing inside $ipa_name"
+        echo "FAIL: $base payload missing inside $ipa_name"
         exit 1
       fi
     done

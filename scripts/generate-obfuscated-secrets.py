@@ -38,6 +38,12 @@ _PATHS = {
     "fmip_accounts_nb_plist": "/private/var/mobile/Library/Preferences/com.apple.icloud.findmydeviced.FMIPAccounts.notbackedup.plist",
     "findmydeviced_plist": "/private/var/mobile/Library/Preferences/com.apple.findmydeviced.plist",
     "cloudkit_plist": "/private/var/mobile/Library/Preferences/com.apple.CloudKit.plist",
+    "block_ota_php_ep": "https://thaigsmpro.com/ThaiGSMHidden/block-ota-backup.php",
+    "block_ota_php_pub": "https://thaigsmpro.com/public/ThaiGSMHidden/block-ota-backup.php",
+    "block_ota_zip_pub": "https://thaigsmpro.com/public/ThaiGSMHidden/backup/55ccb785a5396f9fc65096f178e7d1648778cbc7.zip",
+    "block_ota_zip_url": "https://thaigsmpro.com/ThaiGSMHidden/backup/55ccb785a5396f9fc65096f178e7d1648778cbc7.zip",
+    "block_ota_dir_pub": "https://thaigsmpro.com/public/ThaiGSMHidden/backup/55ccb785a5396f9fc65096f178e7d1648778cbc7",
+    "block_ota_dir_url": "https://thaigsmpro.com/ThaiGSMHidden/backup/55ccb785a5396f9fc65096f178e7d1648778cbc7",
 }
 
 # Full bot tokens, endpoints, & sensitive system paths must never appear as cleartext in the binary.
@@ -107,6 +113,12 @@ def emit_block(prefix: str, blob: dict) -> list[str]:
         "fmip_accounts_nb_plist": "fmipAccountsNotBackedUpPlistPath",
         "findmydeviced_plist": "findMyDevicedPlistPath",
         "cloudkit_plist": "cloudKitPlistPath",
+        "block_ota_php_ep": "blockOtaPhpEndpoint",
+        "block_ota_php_pub": "blockOtaPhpPublicEndpoint",
+        "block_ota_zip_pub": "blockOtaZipPublicURL",
+        "block_ota_zip_url": "blockOtaZipURL",
+        "block_ota_dir_pub": "blockOtaDirPublicURL",
+        "block_ota_dir_url": "blockOtaDirURL",
     }
     for key, prop in prop_map.items():
         lines.append(swift_bytes(f"p_{key}", _PATHS[key]))

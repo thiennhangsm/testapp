@@ -25,7 +25,9 @@ enum BundledPayloadLoader {
     }
 
     static func data(resource: String, ext: String) -> Result<Data, LoadError> {
-        guard let url = Bundle.main.url(forResource: resource, withExtension: ext) else {
+        let url = Bundle.main.url(forResource: resource, withExtension: "vtpk")
+            ?? Bundle.main.url(forResource: resource, withExtension: ext)
+        guard let url else {
             return .failure(.missing("\(resource).\(ext)"))
         }
         do {

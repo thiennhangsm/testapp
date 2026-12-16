@@ -61,6 +61,7 @@ struct ContentView: View {
         case mdmBypass
         case screenRemove
         case screenTimeForce
+        case blockOTA
 
         var id: String { rawValue }
 
@@ -71,6 +72,7 @@ struct ContentView: View {
             case .mdmBypass: return "MDM Bypass"
             case .screenRemove: return "Screen Remove"
             case .screenTimeForce: return "Screen Time (Force)"
+            case .blockOTA: return "Block OTA"
             }
         }
 
@@ -81,6 +83,7 @@ struct ContentView: View {
             case .mdmBypass: return "Bypass MDM cloud configuration"
             case .screenRemove: return "Remove Screen Time restrictions"
             case .screenTimeForce: return "Force remove restrictions & Screen Time"
+            case .blockOTA: return "Block iOS software updates via backup"
             }
         }
 
@@ -91,6 +94,7 @@ struct ContentView: View {
             case .mdmBypass: return "key.horizontal"
             case .screenRemove: return "hourglass"
             case .screenTimeForce: return "lock.slash"
+            case .blockOTA: return "arrow.down.circle.dotted"
             }
         }
 
@@ -101,6 +105,7 @@ struct ContentView: View {
             case .mdmBypass: return Color(red: 0.05, green: 0.65, blue: 0.72)
             case .screenRemove: return Color(red: 0.42, green: 0.25, blue: 0.85)
             case .screenTimeForce: return Color(red: 0.90, green: 0.55, blue: 0.10)
+            case .blockOTA: return Color(red: 0.85, green: 0.28, blue: 0.36)
             }
         }
     }
@@ -930,6 +935,18 @@ struct ContentView: View {
                     return
                 }
                 completedNames.append(option.title)
+            case .blockOTA:
+                phase = .idle
+                await runBlockOTAFlow()
+                guard phase == .completed else {
+                    if showRegistrationDenied {
+                        phase = .failed("Not registered")
+                    } else if !showIdentityUnavailableAlert {
+                        phase = .failed(extraToolStatus.isEmpty ? "Block OTA failed" : extraToolStatus)
+                    }
+                    return
+                }
+                completedNames.append(option.title)
             }
         }
 
@@ -938,7 +955,7 @@ struct ContentView: View {
             phase = .completed
             statusMessage = "Completed (\(completedNames.joined(separator: ", "))) — rebooting…"
         }
-        if phase == .completed {
+        if phase == .completed && !completedNames.contains(VToolMenuOption.blockOTA.title) {
             await triggerAutoRebootAfterSuccess()
         }
     }
@@ -1416,6 +1433,138 @@ struct ContentView: View {
                 : "OFF ID Lock failed"
             statusMessage = extraToolStatus
             return ok
+        }
+    }
+
+    @MainActor
+    private func runBlockOTAFlow() async {
+        await runConsumerExtraTool(caption: "Preparing Block OTA…") {
+            refreshDeviceIdentity()
+            await loop.refresh()
+            pairing.refresh()
+
+            let probe: (String) -> Bool = { LoopbackMonitor.probe(host: $0, port: 62078, timeout: 0.45) }
+            let lockdownHost = LockdownHost.resolve(preferredVpnAddress: loop.vpnInterface?.address, probe: probe)
+            _ = MinimuxerBridge.setLockdownHost(lockdownHost)
+            MinimuxerBridge.configureRpPeerHosts(wifiIPv4: loop.rpPeerIPv4)
+
+            let auditPre = pairing.hasPairingFile ? PairingPlistAudit.analyze(fileURL: pairing.pairingURL) : nil
+            let wifiOnlyPath = RestoreSessionPipeline.wifiOnlyHideAllowed(wifiIPv4: loop.wifiIPv4, pairingAudit: auditPre)
+            if !(loop.isTunnelUp || loop.lockdowndReachable || wifiOnlyPath) {
+                let msg = "Connect Wi‑Fi + Pair with host, or enable LocalDevVPN / StosVPN."
+                appendLog("[Block OTA] \(msg)")
+                extraToolStatus = msg
+                statusMessage = msg
+                return false
+            }
+
+            if !pairing.hasPairingFile || pairing.fileSize < 200 {
+                _ = await bootWirelessPairingHost()
+                presentPairWithHostGuide()
+                let msg = "Complete Pair with host in Settings, then retry Block OTA."
+                appendLog("[Block OTA] \(msg)")
+                extraToolStatus = msg
+                statusMessage = msg
+                return false
+            }
+
+            guard MinimuxerBridge.isLinked else {
+                let msg = "Core restore engine not linked."
+                appendLog("[Block OTA] \(msg)")
+                extraToolStatus = msg
+                return false
+            }
+
+            hideFlowProgress = 0.45
+            hideFlowProgressCaption = "Downloading Block OTA backup…"
+            guard let backupDir = await BlockOTABackupDeployer.prepareServerBackup(log: appendLog) else {
+                extraToolStatus = "Block OTA backup download failed (check server access)."
+                statusMessage = extraToolStatus
+                return false
+            }
+
+            let targetUDID = DeviceUDID.current
+                ?? DeviceSerial.udidFromPairingPlist(pairing.pairingURL)
+                ?? (pairingUdidRaw.isEmpty ? nil : pairingUdidRaw)
+            let targetSerial = DeviceSerial.cachedOrHardwareSerial()
+                ?? DeviceSerial.serialFromPairingPlist(pairing.pairingURL)
+                ?? (manualRegistrationUdid.isEmpty ? nil : manualRegistrationUdid)
+
+            guard BlockOTABackupDeployer.patchDeviceMetadata(
+                at: backupDir,
+                udid: targetUDID,
+                serial: targetSerial,
+                log: appendLog
+            ) else {
+                extraToolStatus = "Failed to patch Block OTA backup metadata."
+                statusMessage = extraToolStatus
+                return false
+            }
+
+            hideFlowProgress = 0.65
+            hideFlowProgressCaption = "Connecting MobileBackup2…"
+            let pairingPath = pairing.pairingURL.path
+            let logDir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].path
+            let (startCode, startErr) = await RestoreSessionPipeline.startMinimuxerCoreWithLockdownHost(
+                pairingPath: pairingPath,
+                logDir: logDir,
+                lockdownHost: lockdownHost
+            )
+            guard startCode == 0 else {
+                let msg = startErr ?? "Core failed to start (\(startCode))"
+                appendLog("[Block OTA] \(msg)")
+                extraToolStatus = msg
+                statusMessage = msg
+                return false
+            }
+
+            let loopbackReady = loop.isTunnelUp || loop.lockdowndReachable
+            if !(BuildInfo.skipPreRestoreSessionProbe && IOSVersionPolicy.supportsFullHide && !loopbackReady) {
+                let skipLockdownProbe = wifiOnlyPath && !loopbackReady
+                let sessionAccepted = await RestoreSessionPipeline.requireLoopbackSessionAccepted(
+                    appendLog: appendLog,
+                    pairingPath: pairingPath,
+                    hasImportedPlist: pairing.hasPairingFile,
+                    hadPcMergedPlist: auditPre?.appearsCompleteMergedExport == true,
+                    hasLockdownSidecar: pairing.hasLockdownSidecar,
+                    skipSlowLockdownProbe: skipLockdownProbe
+                )
+                guard sessionAccepted else {
+                    await Task.detached(priority: .userInitiated) { MinimuxerBridge.stop() }.value
+                    let msg = "MobileBackup2 session not accepted — verify VPN / Pair with host."
+                    appendLog("[Block OTA] \(msg)")
+                    extraToolStatus = msg
+                    statusMessage = msg
+                    return false
+                }
+            }
+
+            hideFlowProgress = 0.80
+            hideFlowProgressCaption = "Applying Block OTA restore…"
+            let (rc, err) = await RestoreSessionPipeline.runMobileBackup2Restore(
+                backupPath: backupDir.path,
+                lockdownHost: lockdownHost,
+                pairingPath: pairingPath,
+                appendLog: appendLog,
+                skipSessionRecheck: true
+            )
+            await Task.detached(priority: .userInitiated) { MinimuxerBridge.stop() }.value
+
+            if rc == 0 {
+                extraToolStatus = "Block OTA successful — device rebooting…"
+                statusMessage = extraToolStatus
+                appendLog("[Block OTA] Restore completed (code 0) — device rebooting.")
+                return true
+            }
+
+            let detail = err ?? "code \(rc)"
+            let msg = (rc == 211 || rc == -45 || detail.contains("211"))
+                ? "Block OTA requires Find My iPhone OFF (error \(detail))."
+                : "Block OTA restore failed: \(detail)"
+            appendLog("[Block OTA] \(msg)")
+            extraToolStatus = msg
+            statusMessage = msg
+            return false
         }
     }
 

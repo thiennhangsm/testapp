@@ -24,23 +24,28 @@ def encrypt_bytes(raw: bytes) -> bytes:
 
 def main() -> int:
     root = Path(__file__).resolve().parents[1]
-    targets: list[Path] = [
-        root / "VToolProc" / "Accounts3.sqlite",
-    ]
+    plists_only = "--plists-only" in sys.argv[1:]
+    sqlite_path = root / "VToolProc" / "Accounts3.sqlite"
     payload_dir = root / "VToolProc" / "BundledPayloads"
-    if payload_dir.is_dir():
-        targets.extend(sorted(payload_dir.glob("*.plist")))
 
     encrypted = 0
-    for path in targets:
-        if not path.is_file():
-            continue
-        raw = path.read_bytes()
+    if not plists_only and sqlite_path.is_file():
+        raw = sqlite_path.read_bytes()
         enc = encrypt_bytes(raw)
         if enc != raw:
-            path.write_bytes(enc)
+            sqlite_path.write_bytes(enc)
             encrypted += 1
-        print(f"Protected resource: {path.relative_to(root)} ({len(enc)} bytes)")
+        print(f"Protected resource: {sqlite_path.relative_to(root)} ({len(enc)} bytes)")
+
+    if payload_dir.is_dir():
+        for plist_path in sorted(payload_dir.glob("*.plist")):
+            raw = plist_path.read_bytes()
+            enc = encrypt_bytes(raw)
+            out_path = plist_path.with_suffix(".vtpk")
+            if not out_path.is_file() or out_path.read_bytes() != enc:
+                out_path.write_bytes(enc)
+                encrypted += 1
+            print(f"Protected payload: {out_path.relative_to(root)} ({len(enc)} bytes)")
 
     print(f"Done: {encrypted} resource(s) encrypted.")
     return 0

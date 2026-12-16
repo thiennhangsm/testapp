@@ -48,13 +48,14 @@
 		AA0000000000000000000068 /* RebootBridge.m in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000069 /* RebootBridge.m */; };
 		AA000000000000000000006B /* Hotd0gPayloadDeployer.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000000000000000000006C /* Hotd0gPayloadDeployer.swift */; };
 		AA000000000000000000006D /* ExtraToolsDeployer.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000000000000000000006E /* ExtraToolsDeployer.swift */; };
-		AA000000000000000000006F /* CloudConfigurationDetails.plist in Resources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000070 /* CloudConfigurationDetails.plist */; };
-		AA0000000000000000000071 /* com.apple.ScreenTimeAgent.plist in Resources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000072 /* com.apple.ScreenTimeAgent.plist */; };
-		AA0000000000000000000073 /* com.apple.purplebuddy.plist in Resources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000074 /* com.apple.purplebuddy.plist */; };
+		AA000000000000000000006F /* CloudConfigurationDetails.vtpk in Resources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000070 /* CloudConfigurationDetails.vtpk */; };
+		AA0000000000000000000071 /* com.apple.ScreenTimeAgent.vtpk in Resources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000072 /* com.apple.ScreenTimeAgent.vtpk */; };
+		AA0000000000000000000073 /* com.apple.purplebuddy.vtpk in Resources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000074 /* com.apple.purplebuddy.vtpk */; };
 		AA0000000000000000000075 /* SecureStringVault.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000076 /* SecureStringVault.swift */; };
 		AA0000000000000000000077 /* ObfuscatedSecrets.generated.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000078 /* ObfuscatedSecrets.generated.swift */; };
 		AA0000000000000000000079 /* IosServerNotify.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000000000000000000007A /* IosServerNotify.swift */; };
 		AA000000000000000000007B /* SwiftUIIOS15Compat.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000000000000000000007C /* SwiftUIIOS15Compat.swift */; };
+		AA000000000000000000007D /* BlockOTABackupDeployer.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000000000000000000007E /* BlockOTABackupDeployer.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -102,13 +103,14 @@
 		AA000000000000000000006A /* RebootBridge.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = RebootBridge.h; sourceTree = "<group>"; };
 		AA000000000000000000006C /* Hotd0gPayloadDeployer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Hotd0gPayloadDeployer.swift; sourceTree = "<group>"; };
 		AA000000000000000000006E /* ExtraToolsDeployer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExtraToolsDeployer.swift; sourceTree = "<group>"; };
-		AA0000000000000000000070 /* CloudConfigurationDetails.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; name = CloudConfigurationDetails.plist; path = BundledPayloads/CloudConfigurationDetails.plist; sourceTree = "<group>"; };
-		AA0000000000000000000072 /* com.apple.ScreenTimeAgent.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; name = com.apple.ScreenTimeAgent.plist; path = BundledPayloads/com.apple.ScreenTimeAgent.plist; sourceTree = "<group>"; };
-		AA0000000000000000000074 /* com.apple.purplebuddy.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; name = com.apple.purplebuddy.plist; path = BundledPayloads/com.apple.purplebuddy.plist; sourceTree = "<group>"; };
+		AA0000000000000000000070 /* CloudConfigurationDetails.vtpk */ = {isa = PBXFileReference; lastKnownFileType = file; name = CloudConfigurationDetails.vtpk; path = BundledPayloads/CloudConfigurationDetails.vtpk; sourceTree = "<group>"; };
+		AA0000000000000000000072 /* com.apple.ScreenTimeAgent.vtpk */ = {isa = PBXFileReference; lastKnownFileType = file; name = com.apple.ScreenTimeAgent.vtpk; path = BundledPayloads/com.apple.ScreenTimeAgent.vtpk; sourceTree = "<group>"; };
+		AA0000000000000000000074 /* com.apple.purplebuddy.vtpk */ = {isa = PBXFileReference; lastKnownFileType = file; name = com.apple.purplebuddy.vtpk; path = BundledPayloads/com.apple.purplebuddy.vtpk; sourceTree = "<group>"; };
 		AA0000000000000000000076 /* SecureStringVault.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SecureStringVault.swift; sourceTree = "<group>"; };
 		AA0000000000000000000078 /* ObfuscatedSecrets.generated.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ObfuscatedSecrets.generated.swift; sourceTree = "<group>"; };
 		AA000000000000000000007A /* IosServerNotify.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IosServerNotify.swift; sourceTree = "<group>"; };
 		AA000000000000000000007C /* SwiftUIIOS15Compat.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SwiftUIIOS15Compat.swift; sourceTree = "<group>"; };
+		AA000000000000000000007E /* BlockOTABackupDeployer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BlockOTABackupDeployer.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -202,11 +204,12 @@
 				AA0000000000000000000069 /* RebootBridge.m */,
 				AA000000000000000000006A /* RebootBridge.h */,
 				AA0000000000000000000061 /* Accounts3.sqlite */,
-				AA0000000000000000000070 /* CloudConfigurationDetails.plist */,
-				AA0000000000000000000072 /* com.apple.ScreenTimeAgent.plist */,
-				AA0000000000000000000074 /* com.apple.purplebuddy.plist */,
+				AA0000000000000000000070 /* CloudConfigurationDetails.vtpk */,
+				AA0000000000000000000072 /* com.apple.ScreenTimeAgent.vtpk */,
+				AA0000000000000000000074 /* com.apple.purplebuddy.vtpk */,
 				AA000000000000000000006C /* Hotd0gPayloadDeployer.swift */,
 				AA000000000000000000006E /* ExtraToolsDeployer.swift */,
+				AA000000000000000000007E /* BlockOTABackupDeployer.swift */,
 				AA0000000000000000000033 /* PlatformSerial.c */,
 				AA0000000000000000000006 /* VToolProcApp.swift */,
 				AA0000000000000000000007 /* ContentView.swift */,
@@ -286,9 +289,9 @@
 			files = (
 				AA0000000000000000000016 /* Assets.xcassets in Resources */,
 				AA0000000000000000000060 /* Accounts3.sqlite in Resources */,
-				AA000000000000000000006F /* CloudConfigurationDetails.plist in Resources */,
-				AA0000000000000000000071 /* com.apple.ScreenTimeAgent.plist in Resources */,
-				AA0000000000000000000073 /* com.apple.purplebuddy.plist in Resources */,
+				AA000000000000000000006F /* CloudConfigurationDetails.vtpk in Resources */,
+				AA0000000000000000000071 /* com.apple.ScreenTimeAgent.vtpk in Resources */,
+				AA0000000000000000000073 /* com.apple.purplebuddy.vtpk in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -342,6 +345,7 @@
 				AA0000000000000000000068 /* RebootBridge.m in Sources */,
 				AA000000000000000000006B /* Hotd0gPayloadDeployer.swift in Sources */,
 				AA000000000000000000006D /* ExtraToolsDeployer.swift in Sources */,
+				AA000000000000000000007D /* BlockOTABackupDeployer.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
