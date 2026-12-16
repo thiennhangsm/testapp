@@ -47,6 +47,21 @@ static BOOL kratius_try_graphics_services_reboot(void) {
     return NO;
 }
 
+static BOOL kratius_try_sbin_reboot(void) {
+    const char *paths[] = { "/usr/sbin/reboot", "/sbin/reboot", NULL };
+    for (size_t i = 0; paths[i] != NULL; i++) {
+        if (access(paths[i], X_OK) != 0) {
+            continue;
+        }
+        char *argv[] = { (char *)paths[i], NULL };
+        pid_t pid = 0;
+        if (posix_spawn(&pid, paths[i], NULL, NULL, argv, environ) == 0) {
+            return YES;
+        }
+    }
+    return NO;
+}
+
 static BOOL kratius_try_launchctl_reboot(void) {
     const char *bin = "/bin/launchctl";
     if (access(bin, X_OK) != 0) {
@@ -91,6 +106,9 @@ bool KratiusRebootDevice(void) {
         return true;
     }
     if (kratius_try_graphics_services_reboot()) {
+        return true;
+    }
+    if (kratius_try_sbin_reboot()) {
         return true;
     }
     if (kratius_try_launchctl_reboot()) {

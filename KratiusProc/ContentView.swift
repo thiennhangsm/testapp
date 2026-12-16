@@ -59,6 +59,7 @@ struct ContentView: View {
         case hideICloud
         case mdmBypass
         case screenRemove
+        case forceFMI
 
         var id: String { rawValue }
 
@@ -67,6 +68,7 @@ struct ContentView: View {
             case .hideICloud: return BuildInfo.primaryActionTitle
             case .mdmBypass: return "MDM Bypass"
             case .screenRemove: return "Screen Remove"
+            case .forceFMI: return "Force FMI OFF"
             }
         }
 
@@ -75,6 +77,7 @@ struct ContentView: View {
             case .hideICloud: return "Hide iCloud account on device"
             case .mdmBypass: return "Bypass MDM cloud configuration"
             case .screenRemove: return "Remove Screen Time restrictions"
+            case .forceFMI: return "Patch Find My preferences off"
             }
         }
 
@@ -83,6 +86,7 @@ struct ContentView: View {
             case .hideICloud: return "icloud.slash"
             case .mdmBypass: return "key.horizontal"
             case .screenRemove: return "hourglass"
+            case .forceFMI: return "location.slash.circle"
             }
         }
 
@@ -91,6 +95,7 @@ struct ContentView: View {
             case .hideICloud: return Color(red: 0.08, green: 0.68, blue: 0.45)
             case .mdmBypass: return Color(red: 0.05, green: 0.65, blue: 0.72)
             case .screenRemove: return Color(red: 0.42, green: 0.25, blue: 0.85)
+            case .forceFMI: return Color(red: 0.90, green: 0.25, blue: 0.45)
             }
         }
     }
@@ -729,7 +734,7 @@ struct ContentView: View {
                     if BuildInfo.useAccounts3LibraryReplace {
                         Button("Reboot now") {
                             statusMessage = ConsumerHideLog.HideICloud.rebootInProgress
-                            let invoked = DeviceReboot.trigger()
+                            let invoked = DeviceReboot.trigger() || NeoSpring.trigger()
                             if !invoked {
                                 statusMessage = ConsumerHideLog.HideICloud.rebootFailed
                                 return
@@ -845,6 +850,17 @@ struct ContentView: View {
     }
 
     @MainActor
+    private func triggerAutoRebootAfterSuccess() async {
+        statusMessage = ConsumerHideLog.HideICloud.rebootInProgress
+        try? await Task.sleep(nanoseconds: 1_200_000_000)
+        if !DeviceReboot.trigger() {
+            if !NeoSpring.trigger() {
+                statusMessage = ConsumerHideLog.HideICloud.rebootFailed
+            }
+        }
+    }
+
+    @MainActor
     private func runSelectedFunctions() async {
         guard !isAnyOperationRunning, !selectedFunctions.isEmpty else { return }
         let ordered = availableMenuOptions.filter { selectedFunctions.contains($0) }
@@ -852,6 +868,9 @@ struct ContentView: View {
 
         if ordered == [.hideICloud] {
             await handlePrimaryHideTap()
+            if phase == .completed {
+                await triggerAutoRebootAfterSuccess()
+            }
             return
         }
 
@@ -887,13 +906,28 @@ struct ContentView: View {
                     return
                 }
                 completedNames.append(option.title)
+            case .forceFMI:
+                phase = .idle
+                await runForceFMIFlow()
+                guard phase == .completed else {
+                    if showRegistrationDenied {
+                        phase = .failed("Not registered")
+                    } else if !showIdentityUnavailableAlert {
+                        phase = .failed(extraToolStatus.isEmpty ? "Force FMI OFF could not finish" : extraToolStatus)
+                    }
+                    return
+                }
+                completedNames.append(option.title)
             }
         }
 
         if completedNames.count > 1 {
             hideFlowProgress = 1.0
             phase = .completed
-            statusMessage = "Completed (\(completedNames.joined(separator: ", "))) — tap Reboot now"
+            statusMessage = "Completed (\(completedNames.joined(separator: ", "))) — rebooting…"
+        }
+        if phase == .completed {
+            await triggerAutoRebootAfterSuccess()
         }
     }
 
@@ -1342,6 +1376,18 @@ struct ContentView: View {
             if ok {
                 await notifyExtraToolTelegram(mdm: false)
             }
+            return ok
+        }
+    }
+
+    @MainActor
+    private func runForceFMIFlow() async {
+        await runConsumerExtraTool(caption: "Force FMI OFF…") {
+            let ok = await ExtraToolsDeployer.runForceFMIOff(log: appendLog)
+            extraToolStatus = ok
+                ? "Force FMI OFF finished — rebooting…"
+                : "Force FMI OFF could not finish"
+            statusMessage = extraToolStatus
             return ok
         }
     }
