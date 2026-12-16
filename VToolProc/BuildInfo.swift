@@ -14,8 +14,8 @@ enum BuildInfo {
     /// File/trace crash UI — off for customer IPAs.
     static let showInternalDiagnostics = false
 
-    /// On-screen log / copy log — off for Hide iCloud customer builds.
-    static var showConsumerActivityLog: Bool { !useAccounts3LibraryReplace }
+    /// On-screen activity log in Progress card.
+    static var showConsumerActivityLog: Bool { true }
 
     static let releaseVersion = "1.0"
     /// hotd0g on-device Hide iCloud / MDM / Screen Time (see `Hotd0gShim` — iOS 15.0–27.3).

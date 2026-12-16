@@ -135,14 +135,6 @@ static bool vtool_is_debugger_attached(void) {
     return false;
 }
 
-static void vtool_deny_debugger_attach(void) {
-    typedef int (*ptrace_fn)(int, pid_t, caddr_t, int);
-    ptrace_fn ptrace_ptr = (ptrace_fn)dlsym(RTLD_DEFAULT, "ptrace");
-    if (ptrace_ptr) {
-        ptrace_ptr(31 /* PT_DENY_ATTACH */, 0, 0, 0);
-    }
-}
-
 static bool vtool_match_xor_token(const char *haystack, const unsigned char *enc, size_t len) {
     char buf[32];
     if (!haystack || len == 0 || len >= sizeof(buf)) {
@@ -187,7 +179,6 @@ static bool vtool_has_hook_dylib(void) {
 }
 
 void VToolSecurityGuardCheck(void) {
-    vtool_deny_debugger_attach();
     if (vtool_is_debugger_attached() || vtool_has_hook_dylib()) {
         _exit(0);
     }

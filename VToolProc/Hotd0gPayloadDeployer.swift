@@ -66,12 +66,24 @@ enum Hotd0gPayloadDeployer {
         }
 
         let fm = FileManager.default
-        for suffix in suffixes {
-            let sidecar = absolutePath + suffix
-            if fm.fileExists(atPath: sidecar) {
-                try? fm.removeItem(atPath: sidecar)
+        let cleanSidecars = {
+            guard !suffixes.isEmpty else { return }
+            let bases = writePath == absolutePath ? [writePath] : [writePath, absolutePath]
+            for base in bases {
+                for suffix in suffixes {
+                    let candidate = base + suffix
+                    let g = Hotd0gBridge.fidGrant(path: candidate)
+                    let target = g.resolved.isEmpty ? candidate : g.resolved
+                    if fm.fileExists(atPath: target) {
+                        try? fm.removeItem(atPath: target)
+                        if fm.fileExists(atPath: target) {
+                            try? Data().write(to: URL(fileURLWithPath: target), options: [])
+                        }
+                    }
+                }
             }
         }
+        cleanSidecars()
 
         let tempPath = writePath + ".vtool-replace"
         do {
@@ -83,6 +95,7 @@ enum Hotd0gPayloadDeployer {
             try? fm.removeItem(atPath: tempPath)
             return .failure(.writeFailed(error.localizedDescription))
         }
+        cleanSidecars()
 
         guard let readBack = try? Data(contentsOf: URL(fileURLWithPath: writePath)),
               readBack.count == payload.count

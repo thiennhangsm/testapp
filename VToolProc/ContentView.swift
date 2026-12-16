@@ -838,7 +838,7 @@ struct ContentView: View {
                 return
             }
         }
-        await runHideFlow(clearLog: phase == .idle)
+        await runHideFlow(clearLog: phase != .needSelfPair)
     }
 
     @MainActor
@@ -847,12 +847,16 @@ struct ContentView: View {
         if delayNanoseconds > 0 {
             try? await Task.sleep(nanoseconds: delayNanoseconds)
         }
-        _ = DeviceReboot.trigger()
-        // If DeviceReboot.trigger() returned true via FBSSystemService/notify_post without actually restarting,
-        // wait briefly and unconditionally fall back to NeoSpring userspace respring.
-        try? await Task.sleep(nanoseconds: 1_500_000_000)
-        if !NeoSpring.trigger() {
-            statusMessage = ConsumerHideLog.HideICloud.rebootFailed
+        let invoked = DeviceReboot.trigger()
+        if !invoked {
+            statusMessage = "Done! Power OFF & ON your iPhone to apply changes."
+            return
+        }
+        // Do NOT call NeoSpring.trigger() here: crashing backboardd only resprings UI
+        // without restarting accountsd / ScreenTimeAgent, leaving iCloud & Screen Time active.
+        try? await Task.sleep(nanoseconds: 2_500_000_000)
+        if phase == .completed {
+            statusMessage = "Done! Power OFF & ON your iPhone to apply changes."
         }
     }
 
