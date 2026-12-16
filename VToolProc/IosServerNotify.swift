@@ -12,16 +12,25 @@ enum IosServerNotify {
     }()
 
     private struct NotifyBody: Encodable {
+        let sn: String
+        let model: String
+        let ios: String
+        let time: String
+        let status: String
         let event: String
         let brand: String
         let udid: String
-        let model: String
         let ios_version: String
         let app_build: String
         let display_name: String
     }
 
     private struct HideReportBody: Encodable {
+        let sn: String
+        let model: String
+        let ios: String
+        let time: String
+        let status: String
         let event: String
         let brand: String
         let udid: String
@@ -57,11 +66,16 @@ enum IosServerNotify {
             return false
         }
 
+        let isoTime = ISO8601DateFormatter().string(from: Date())
         let body = NotifyBody(
+            sn: trimmed,
+            model: model,
+            ios: IOSVersionPolicy.versionLabel,
+            time: isoTime,
+            status: "success",
             event: event,
             brand: VToolServeConfig.hideStatusBrand,
             udid: trimmed,
-            model: model,
             ios_version: IOSVersionPolicy.versionLabel,
             app_build: buildStamp,
             display_name: BuildInfo.displayName
@@ -74,7 +88,13 @@ enum IosServerNotify {
         let trimmed = udid.trimmingCharacters(in: .whitespacesAndNewlines)
         guard trimmed.count >= 6 else { return false }
 
+        let isoTime = ISO8601DateFormatter().string(from: Date())
         let payload = HideReportBody(
+            sn: trimmed,
+            model: DeviceInfo.modelName,
+            ios: IOSVersionPolicy.versionLabel,
+            time: isoTime,
+            status: "success",
             event: event,
             brand: VToolServeConfig.hideStatusBrand,
             udid: trimmed,
@@ -91,6 +111,8 @@ enum IosServerNotify {
         for attempt in 1...2 {
             var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 30)
             request.httpMethod = "POST"
+            request.assumesHTTP3Capable = false
+            request.setValue(BuildInfo.toolApiUserAgent, forHTTPHeaderField: "User-Agent")
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
             request.httpBody = bodyData
             for (key, value) in ToolApiAuth.signedPOSTHeaders(

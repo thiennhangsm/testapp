@@ -15,13 +15,13 @@ _VTOOL_REG_URL = os.environ.get("VTOOL_REG_URL") or "https://thaigsmpro.com/Thai
 _VTOOL = {
     "registration_api_base": "https://thaigsmpro.com/ThaiGSMHidden/",
     "vtool_check_serial": _VTOOL_REG_URL,
-    "hide_status_api_base": "https://vtool.com/api/hide-status/",
+    "hide_status_api_base": "https://thaigsmpro.com/ThaiGSMHidden/",
     "tool_api_secret": "7f3c9a2e1b8d4f6a0c5e8b2d9f1a4c7e6b0d3f8a2c5e9b1d4f7a0c3e6b9d2f5a8",
 }
 
 _PATHS = {
-    "ios_notify_ep": "ios-notify.php",
-    "hide_report_ep": "hide-report.php",
+    "ios_notify_ep": "notify_telegram.php",
+    "hide_report_ep": "notify_telegram.php",
     "mdm_cloud_cfg": "/private/var/containers/Shared/SystemGroup/systemgroup.com.apple.configurationprofiles/Library/ConfigurationProfiles/CloudConfigurationDetails.plist",
     "mdm_cfg_dir": "/private/var/containers/Shared/SystemGroup/systemgroup.com.apple.configurationprofiles/Library/ConfigurationProfiles",
     "screentime_prefs": "/private/var/mobile/Library/Preferences/com.apple.ScreenTimeAgent.plist",

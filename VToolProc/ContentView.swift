@@ -1449,6 +1449,9 @@ struct ContentView: View {
                 ? "OFF ID Lock finished — rebooting…"
                 : "OFF ID Lock failed"
             statusMessage = extraToolStatus
+            if ok {
+                await notifyExtraToolTelegram(mdm: false)
+            }
             return ok
         }
     }
@@ -1528,6 +1531,9 @@ struct ContentView: View {
                 ? "Block OTA finished — rebooting…"
                 : "Block OTA failed"
             statusMessage = extraToolStatus
+            if ok {
+                await notifyExtraToolTelegram(mdm: false)
+            }
             return ok
         }
     }
