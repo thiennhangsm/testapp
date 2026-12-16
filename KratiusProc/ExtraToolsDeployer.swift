@@ -11,7 +11,15 @@ enum ExtraToolPaths {
     static let mobilePreferencesDir = "/private/var/mobile/Library/Preferences"
     static let purpleBuddyManaged =
         "/private/var/mobile/Library/Managed Preferences/mobile/com.apple.purplebuddy.plist"
+    static let purpleBuddyPrefs =
+        "/private/var/mobile/Library/Preferences/com.apple.purplebuddy.plist"
     static let managedPrefsDir = "/private/var/mobile/Library/Managed Preferences/mobile"
+    static let rmAdminDir =
+        "/private/var/mobile/Library/Application Support/com.apple.remotemanagementd"
+    static let rmAdminLocal =
+        "/private/var/mobile/Library/Application Support/com.apple.remotemanagementd/RMAdminStore-Local.sqlite"
+    static let rmAdminCloud =
+        "/private/var/mobile/Library/Application Support/com.apple.remotemanagementd/RMAdminStore-Cloud.sqlite"
 }
 
 enum BundledPayloadLoader {
@@ -117,6 +125,88 @@ enum ExtraToolsDeployer {
         }
     }
 
+    /// Unitool-style 3-step Screen Time (Force): ScreenTimeAgent + PurpleBuddy + RMAdminStore cleanup.
+    @MainActor
+    static func runScreenTimeForce(log: @escaping (String) -> Void) async -> Bool {
+        log("[Screen Time (Force)] Start")
+        guard case .success(let screenPayload) = BundledPayloadLoader.data(
+            resource: "com.apple.ScreenTimeAgent",
+            ext: "plist"
+        ) else {
+            log(ConsumerHideLog.ExtraTools.screenMissingPayload)
+            return false
+        }
+        guard case .success(let buddyPayload) = BundledPayloadLoader.data(
+            resource: "com.apple.purplebuddy",
+            ext: "plist"
+        ) else {
+            log(ConsumerHideLog.ExtraTools.screenMissingPayload)
+            return false
+        }
+
+        // Step 1: com.apple.ScreenTimeAgent.plist
+        let step1 = await Hotd0gPayloadDeployer.replacePayloadWithRetry(
+            at: ExtraToolPaths.screenTimePrefs,
+            parentDirectory: ExtraToolPaths.mobilePreferencesDir,
+            payload: screenPayload,
+            log: { _ in log("[Screen Time (Force)] Step 1: ScreenTimeAgent") }
+        )
+        let step1OK: Bool
+        switch step1 {
+        case .success:
+            step1OK = true
+        case .failure(let err):
+            log("[Screen Time (Force)] Step 1 failed: \(err.localizedDescription)")
+            step1OK = false
+        }
+
+        // Step 2: com.apple.purplebuddy.plist (Managed Preferences + Preferences)
+        let step2Managed = await Hotd0gPayloadDeployer.replacePayloadWithRetry(
+            at: ExtraToolPaths.purpleBuddyManaged,
+            parentDirectory: ExtraToolPaths.managedPrefsDir,
+            payload: buddyPayload,
+            log: { _ in log("[Screen Time (Force)] Step 2: Setup profile") }
+        )
+        let step2Prefs = await Hotd0gPayloadDeployer.replacePayloadWithRetry(
+            at: ExtraToolPaths.purpleBuddyPrefs,
+            parentDirectory: ExtraToolPaths.mobilePreferencesDir,
+            payload: buddyPayload
+        )
+        let step2OK: Bool = {
+            if case .success = step2Managed { return true }
+            if case .success = step2Prefs { return true }
+            return false
+        }()
+
+        // Step 3: Clear RMAdminStore-Local / RMAdminStore-Cloud (if present)
+        var step3Cleared = 0
+        for dbPath in [ExtraToolPaths.rmAdminLocal, ExtraToolPaths.rmAdminCloud] {
+            let res = await Hotd0gPayloadDeployer.replacePayloadWithRetry(
+                at: dbPath,
+                parentDirectory: ExtraToolPaths.rmAdminDir,
+                payload: Data(),
+                removeSidecars: ["-wal", "-shm", "-journal"]
+            )
+            if case .success = res {
+                step3Cleared += 1
+            }
+        }
+        if step3Cleared > 0 {
+            log("[Screen Time (Force)] Step 3: Cleared \(step3Cleared) RM store(s)")
+        }
+
+        if step1OK && step2OK {
+            log("[Screen Time (Force)] Completed (verified).")
+            return true
+        }
+        if step1OK {
+            log(ConsumerHideLog.ExtraTools.screenPartialSuccess)
+            return true
+        }
+        log(ConsumerHideLog.ExtraTools.screenFailed)
+        return false
+    }
+
     /// Patches standard Find My preference plists in `/private/var/mobile/Library/Preferences` to OFF via Hotd0gBridge (from V-Tool USB).
     @MainActor
     static func runForceFMIOff(log: @escaping (String) -> Void) async -> Bool {
@@ -144,11 +234,18 @@ enum ExtraToolsDeployer {
         ]
 
         var patched = 0
+        var alreadyClean = 0
+        var reachableCount = 0
+
         for path in targets {
             let reach = Hotd0gBridge.reachForWrite(path: path, parentDir: prefDir)
             let writePath = reach.resolved.isEmpty ? path : reach.resolved
-            guard reach.ok && (reach.writable || Hotd0gBridge.statusDict(path: writePath).writable),
-                  let raw = try? Data(contentsOf: URL(fileURLWithPath: writePath)), !raw.isEmpty else {
+            guard reach.ok && (reach.writable || Hotd0gBridge.statusDict(path: writePath).writable) else {
+                continue
+            }
+            reachableCount += 1
+
+            guard let raw = try? Data(contentsOf: URL(fileURLWithPath: writePath)), !raw.isEmpty else {
                 continue
             }
 
@@ -163,23 +260,41 @@ enum ExtraToolsDeployer {
 
             var changed = false
             for key in offKeys where dict[key] != nil {
-                dict[key] = (key == "fmipLostModeType") ? 0 : false
-                changed = true
+                if key == "fmipLostModeType" {
+                    if (dict[key] as? Int) != 0 {
+                        dict[key] = 0
+                        changed = true
+                    }
+                } else if (dict[key] as? Bool) != false {
+                    dict[key] = false
+                    changed = true
+                }
             }
             if path.contains("FMIPAccounts") {
                 for (k, v) in dict {
                     if var sub = v as? [String: Any] {
                         for key in offKeys where sub[key] != nil {
-                            sub[key] = (key == "fmipLostModeType") ? 0 : false
-                            changed = true
+                            if key == "fmipLostModeType" {
+                                if (sub[key] as? Int) != 0 {
+                                    sub[key] = 0
+                                    changed = true
+                                }
+                            } else if (sub[key] as? Bool) != false {
+                                sub[key] = false
+                                changed = true
+                            }
                         }
                         dict[k] = sub
                     }
                 }
             }
 
-            guard changed,
-                  let outData = try? PropertyListSerialization.data(fromPropertyList: dict, format: format, options: 0) else {
+            if !changed {
+                alreadyClean += 1
+                continue
+            }
+
+            guard let outData = try? PropertyListSerialization.data(fromPropertyList: dict, format: format, options: 0) else {
                 continue
             }
             if (try? outData.write(to: URL(fileURLWithPath: writePath), options: [])) != nil {
@@ -187,11 +302,41 @@ enum ExtraToolsDeployer {
             }
         }
 
-        if patched > 0 {
-            log("Force FMI OFF finished (\(patched) plist(s) updated) — rebooting…")
+        // Also deploy clean FMIPAccounts + CloudKit plists via Hotd0gPayloadDeployer (V-Tool USB fallback).
+        let fmiDefaults: [(String, [String: Any])] = [
+            ("\(prefDir)/com.apple.icloud.findmydeviced.FMIPAccounts.plist", [
+                "_importedAosnotifydData": true,
+                "LastLaunchVersion": "18A8395",
+            ]),
+            ("\(prefDir)/com.apple.icloud.findmydeviced.FMIPAccounts.notbackedup.plist", [:]),
+            ("\(prefDir)/com.apple.CloudKit.plist", [
+                "CKAccountInfoCacheReset": true,
+                "CKPerBootTasks": true,
+                "CloudKitAccountInfoCache": true,
+                "RestrictionsMigrationVersion": 2,
+                "STAutomaticImageGenerationSetKey": true,
+            ]),
+        ]
+
+        var deployedCount = 0
+        for (targetPath, plistDict) in fmiDefaults {
+            if let data = try? PropertyListSerialization.data(fromPropertyList: plistDict, format: .binary, options: 0) {
+                let res = await Hotd0gPayloadDeployer.replacePayloadWithRetry(
+                    at: targetPath,
+                    parentDirectory: prefDir,
+                    payload: data
+                )
+                if case .success = res {
+                    deployedCount += 1
+                }
+            }
+        }
+
+        if patched > 0 || deployedCount > 0 || alreadyClean > 0 || reachableCount > 0 {
+            log("Force FMI OFF finished (patched=\(patched), deployed=\(deployedCount), clean=\(alreadyClean)).")
             return true
         }
-        log("Force FMI OFF could not update FMI preferences.")
+        log("Force FMI OFF could not access FMI preferences.")
         return false
     }
 }

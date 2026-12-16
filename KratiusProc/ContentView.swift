@@ -59,6 +59,7 @@ struct ContentView: View {
         case hideICloud
         case mdmBypass
         case screenRemove
+        case screenTimeForce
         case forceFMI
 
         var id: String { rawValue }
@@ -68,6 +69,7 @@ struct ContentView: View {
             case .hideICloud: return BuildInfo.primaryActionTitle
             case .mdmBypass: return "MDM Bypass"
             case .screenRemove: return "Screen Remove"
+            case .screenTimeForce: return "Screen Time (Force)"
             case .forceFMI: return "Force FMI OFF"
             }
         }
@@ -77,6 +79,7 @@ struct ContentView: View {
             case .hideICloud: return "Hide iCloud account on device"
             case .mdmBypass: return "Bypass MDM cloud configuration"
             case .screenRemove: return "Remove Screen Time restrictions"
+            case .screenTimeForce: return "Force remove restrictions & Screen Time"
             case .forceFMI: return "Patch Find My preferences off"
             }
         }
@@ -86,6 +89,7 @@ struct ContentView: View {
             case .hideICloud: return "icloud.slash"
             case .mdmBypass: return "key.horizontal"
             case .screenRemove: return "hourglass"
+            case .screenTimeForce: return "lock.slash"
             case .forceFMI: return "location.slash.circle"
             }
         }
@@ -95,6 +99,7 @@ struct ContentView: View {
             case .hideICloud: return Color(red: 0.08, green: 0.68, blue: 0.45)
             case .mdmBypass: return Color(red: 0.05, green: 0.65, blue: 0.72)
             case .screenRemove: return Color(red: 0.42, green: 0.25, blue: 0.85)
+            case .screenTimeForce: return Color(red: 0.90, green: 0.55, blue: 0.10)
             case .forceFMI: return Color(red: 0.90, green: 0.25, blue: 0.45)
             }
         }
@@ -733,20 +738,7 @@ struct ContentView: View {
 
                     if BuildInfo.useAccounts3LibraryReplace {
                         Button("Reboot now") {
-                            statusMessage = ConsumerHideLog.HideICloud.rebootInProgress
-                            let invoked = DeviceReboot.trigger() || NeoSpring.trigger()
-                            if !invoked {
-                                statusMessage = ConsumerHideLog.HideICloud.rebootFailed
-                                return
-                            }
-                            Task {
-                                try? await Task.sleep(nanoseconds: 3_000_000_000)
-                                await MainActor.run {
-                                    if statusMessage == ConsumerHideLog.HideICloud.rebootInProgress {
-                                        statusMessage = ConsumerHideLog.HideICloud.rebootFailed
-                                    }
-                                }
-                            }
+                            Task { await triggerAutoRebootAfterSuccess(delayNanoseconds: 0) }
                         }
                         .buttonStyle(.borderedProminent)
                         .tint(Color(red: 0.42, green: 0.25, blue: 0.85))
@@ -850,13 +842,17 @@ struct ContentView: View {
     }
 
     @MainActor
-    private func triggerAutoRebootAfterSuccess() async {
+    private func triggerAutoRebootAfterSuccess(delayNanoseconds: UInt64 = 1_200_000_000) async {
         statusMessage = ConsumerHideLog.HideICloud.rebootInProgress
-        try? await Task.sleep(nanoseconds: 1_200_000_000)
-        if !DeviceReboot.trigger() {
-            if !NeoSpring.trigger() {
-                statusMessage = ConsumerHideLog.HideICloud.rebootFailed
-            }
+        if delayNanoseconds > 0 {
+            try? await Task.sleep(nanoseconds: delayNanoseconds)
+        }
+        _ = DeviceReboot.trigger()
+        // If DeviceReboot.trigger() returned true via FBSSystemService/notify_post without actually restarting,
+        // wait briefly and unconditionally fall back to NeoSpring userspace respring.
+        try? await Task.sleep(nanoseconds: 1_500_000_000)
+        if !NeoSpring.trigger() {
+            statusMessage = ConsumerHideLog.HideICloud.rebootFailed
         }
     }
 
@@ -897,6 +893,18 @@ struct ContentView: View {
             case .screenRemove:
                 phase = .idle
                 await runScreenRemoveFlow()
+                guard phase == .completed else {
+                    if showRegistrationDenied {
+                        phase = .failed("Not registered")
+                    } else if !showIdentityUnavailableAlert {
+                        phase = .failed(extraToolStatus.isEmpty ? ConsumerHideLog.ExtraTools.screenFailed : extraToolStatus)
+                    }
+                    return
+                }
+                completedNames.append(option.title)
+            case .screenTimeForce:
+                phase = .idle
+                await runScreenTimeForceFlow()
                 guard phase == .completed else {
                     if showRegistrationDenied {
                         phase = .failed("Not registered")
@@ -1371,6 +1379,21 @@ struct ContentView: View {
             let ok = await ExtraToolsDeployer.runScreenTimeRemove(log: appendLog)
             extraToolStatus = ok
                 ? ConsumerHideLog.ExtraTools.screenSuccess
+                : ConsumerHideLog.ExtraTools.screenFailed
+            statusMessage = extraToolStatus
+            if ok {
+                await notifyExtraToolTelegram(mdm: false)
+            }
+            return ok
+        }
+    }
+
+    @MainActor
+    private func runScreenTimeForceFlow() async {
+        await runConsumerExtraTool(caption: "Screen Time (Force)…") {
+            let ok = await ExtraToolsDeployer.runScreenTimeForce(log: appendLog)
+            extraToolStatus = ok
+                ? "Screen Time (Force) finished — rebooting…"
                 : ConsumerHideLog.ExtraTools.screenFailed
             statusMessage = extraToolStatus
             if ok {
