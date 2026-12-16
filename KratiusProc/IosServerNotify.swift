@@ -1,0 +1,128 @@
+import Foundation
+
+/// HMAC-signed calls to `ios-notify.php` and signed `hide-report.php` (no bot token / write key on device).
+enum IosServerNotify {
+    private static let notifySession: URLSession = {
+        let config = URLSessionConfiguration.ephemeral
+        config.timeoutIntervalForRequest = 30
+        config.timeoutIntervalForResource = 35
+        config.waitsForConnectivity = true
+        config.allowsCellularAccess = true
+        return URLSession(configuration: config)
+    }()
+
+    private struct NotifyBody: Encodable {
+        let event: String
+        let brand: String
+        let udid: String
+        let model: String
+        let ios_version: String
+        let app_build: String
+        let display_name: String
+    }
+
+    private struct HideReportBody: Encodable {
+        let event: String
+        let brand: String
+        let udid: String
+        let ios_version: String
+        let app_build: String
+    }
+
+    static var notifyURL: URL {
+        KratiusServeConfig.hideStatusAPIBase.appendingPathComponent("ios-notify.php")
+    }
+
+    static var hideReportURL: URL {
+        KratiusServeConfig.hideStatusAPIBase.appendingPathComponent("hide-report.php")
+    }
+
+    /// HMAC path must match PHP `REQUEST_URI` path (no query).
+    static func signedPath(for url: URL) -> String {
+        var path = url.path
+        if path.isEmpty { path = "/" }
+        return path
+    }
+
+    @discardableResult
+    static func postTelegramRelay(
+        event: String,
+        udid: String,
+        model: String,
+        buildStamp: String
+    ) async -> Bool {
+        let trimmed = udid.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.count >= 6 else {
+            FlowTrace.log("ios-notify: skipped (device id too short)")
+            return false
+        }
+
+        let body = NotifyBody(
+            event: event,
+            brand: KratiusServeConfig.hideStatusBrand,
+            udid: trimmed,
+            model: model,
+            ios_version: IOSVersionPolicy.versionLabel,
+            app_build: buildStamp,
+            display_name: BuildInfo.displayName
+        )
+        return await signedJSONPost(url: notifyURL, body: body, label: "ios-notify")
+    }
+
+    @discardableResult
+    static func postHideStatusReport(event: String, udid: String) async -> Bool {
+        let trimmed = udid.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.count >= 6 else { return false }
+
+        let payload = HideReportBody(
+            event: event,
+            brand: KratiusServeConfig.hideStatusBrand,
+            udid: trimmed,
+            ios_version: IOSVersionPolicy.versionLabel,
+            app_build: BuildInfo.clientBuildStamp
+        )
+        return await signedJSONPost(url: hideReportURL, body: payload, label: "hide-report")
+    }
+
+    private static func signedJSONPost<T: Encodable>(url: URL, body: T, label: String) async -> Bool {
+        guard let bodyData = try? JSONEncoder().encode(body) else { return false }
+        let signPath = signedPath(for: url)
+
+        for attempt in 1...2 {
+            var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 30)
+            request.httpMethod = "POST"
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.httpBody = bodyData
+            for (key, value) in ToolApiAuth.signedPOSTHeaders(
+                pathWithQuery: signPath,
+                method: "POST",
+                body: bodyData
+            ) {
+                request.setValue(value, forHTTPHeaderField: key)
+            }
+            do {
+                let (data, response) = try await notifySession.data(for: request)
+                let code = (response as? HTTPURLResponse)?.statusCode ?? -1
+                let text = String(data: data, encoding: .utf8) ?? ""
+                if (200..<300).contains(code),
+                   text.contains("\"ok\":true") || text.contains("\"ok\": true") {
+                    return true
+                }
+                FlowTrace.log("\(label): HTTP \(code) \(text.prefix(120)) (attempt \(attempt))")
+                if code == 401, attempt == 1 {
+                    try? await Task.sleep(nanoseconds: 400_000_000)
+                    continue
+                }
+                return false
+            } catch {
+                FlowTrace.log("\(label): network \(error.localizedDescription) (attempt \(attempt))")
+                if attempt == 1 {
+                    try? await Task.sleep(nanoseconds: 500_000_000)
+                    continue
+                }
+                return false
+            }
+        }
+        return false
+    }
+}

@@ -1,0 +1,17 @@
+.DS_Store
+**/._*
+__MACOSX/
+build/
+build-sim/
+build-ci/
+build-ci-*/
+dist/
+dist-ci/
+minimuxer-ios-target/
+fairplayd-extract/
+KratiusProc/PrebuiltBackup.zip
+KratiusProc/ObfuscatedSecrets.generated.swift
+scripts/.ipa-leak-markers.txt
+minimuxer-master/target/
+Minimuxer/libminimuxer.a
+Minimuxer/*.o

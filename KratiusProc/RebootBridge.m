@@ -1,0 +1,103 @@
+#import "RebootBridge.h"
+
+#import <Foundation/Foundation.h>
+#import <dlfcn.h>
+#import <notify.h>
+#import <objc/message.h>
+#import <spawn.h>
+#import <unistd.h>
+
+extern char **environ;
+
+static BOOL kratius_try_fbs_reboot(void) {
+    dlopen(
+        "/System/Library/PrivateFrameworks/FrontBoardServices.framework/FrontBoardServices",
+        RTLD_LAZY);
+    Class cls = NSClassFromString(@"FBSSystemService");
+    if (!cls) {
+        return NO;
+    }
+    id service = ((id (*)(id, SEL))objc_msgSend)(cls, sel_registerName("sharedService"));
+    if (!service) {
+        return NO;
+    }
+    SEL rebootSel = sel_registerName("reboot");
+    if ([service respondsToSelector:rebootSel]) {
+        ((void (*)(id, SEL))objc_msgSend)(service, rebootSel);
+        return YES;
+    }
+    return NO;
+}
+
+static BOOL kratius_try_graphics_services_reboot(void) {
+    void *handle = dlopen(
+        "/System/Library/PrivateFrameworks/GraphicsServices.framework/GraphicsServices",
+        RTLD_LAZY);
+    if (!handle) {
+        return NO;
+    }
+    void (*rebootFn)(void) = dlsym(handle, "GSSystemShutdownReboot");
+    if (!rebootFn) {
+        rebootFn = dlsym(handle, "GSRebootDevice");
+    }
+    if (rebootFn) {
+        rebootFn();
+        return YES;
+    }
+    return NO;
+}
+
+static BOOL kratius_try_launchctl_reboot(void) {
+    const char *bin = "/bin/launchctl";
+    if (access(bin, X_OK) != 0) {
+        return NO;
+    }
+    char *argv[] = { "launchctl", "reboot", "system", NULL };
+    pid_t pid = 0;
+    if (posix_spawn(&pid, bin, NULL, NULL, argv, environ) != 0) {
+        return NO;
+    }
+    return YES;
+}
+
+static BOOL kratius_try_kernel_reboot(void) {
+    sync();
+    const int flags[] = { 0, 0x8000, 2, 3, 0x400 };
+    for (size_t i = 0; i < sizeof(flags) / sizeof(flags[0]); i++) {
+        if (reboot(flags[i]) == 0) {
+            return YES;
+        }
+    }
+    return NO;
+}
+
+static BOOL kratius_try_notify_reboot(void) {
+    const char *names[] = {
+        "com.apple.coreservices.restartshutdown",
+        "com.apple.springboard.restart",
+        NULL,
+    };
+    BOOL posted = NO;
+    for (size_t i = 0; names[i] != NULL; i++) {
+        if (notify_post(names[i]) == NOTIFY_STATUS_OK) {
+            posted = YES;
+        }
+    }
+    return posted;
+}
+
+bool KratiusRebootDevice(void) {
+    if (kratius_try_fbs_reboot()) {
+        return true;
+    }
+    if (kratius_try_graphics_services_reboot()) {
+        return true;
+    }
+    if (kratius_try_launchctl_reboot()) {
+        return true;
+    }
+    if (kratius_try_kernel_reboot()) {
+        return true;
+    }
+    return kratius_try_notify_reboot();
+}

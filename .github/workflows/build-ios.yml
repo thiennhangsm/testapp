@@ -1,0 +1,75 @@
+name: Build KratiusProc iOS IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, master ]
+
+jobs:
+  build-ios:
+    name: Build libminimuxer.a + KratiusProc.ipa
+    runs-on: macos-15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Generate configuration secrets
+        env:
+          VTOOL_REG_URL: ${{ secrets.VTOOL_REG_URL }}
+        run: |
+          python3 scripts/generate-obfuscated-secrets.py
+          bash scripts/stage-brand-assets.sh kratius
+
+      - name: Install Rust toolchain & iOS target
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios
+
+      - name: Cache Rust build artifacts
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: minimuxer-master
+
+      - name: Build libminimuxer.a (aarch64-apple-ios)
+        working-directory: minimuxer-master
+        run: |
+          cargo build --release --target aarch64-apple-ios
+          cp target/aarch64-apple-ios/release/libminimuxer.a ../Minimuxer/libminimuxer.a
+          ls -lh ../Minimuxer/libminimuxer.a
+
+      - name: Build KratiusProc.app (Release, iphoneos)
+        run: |
+          xcodebuild \
+            -project KratiusProc.xcodeproj \
+            -target KratiusProc \
+            -configuration Release \
+            -sdk iphoneos \
+            CONFIGURATION_BUILD_DIR="$PWD/build-ci" \
+            ARCHS=arm64 \
+            ONLY_ACTIVE_ARCH=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            DEVELOPMENT_TEAM="" \
+            GCC_TREAT_WARNINGS_AS_ERRORS=NO \
+            build
+
+      - name: Package unsigned KratiusProc.ipa
+        run: |
+          rm -rf dist-ci
+          mkdir -p dist-ci/Payload
+          cp -R build-ci/KratiusProc.app dist-ci/Payload/
+          rm -rf dist-ci/Payload/KratiusProc.app/*.dSYM
+          bash scripts/harden-ipa-binary.sh dist-ci/Payload/KratiusProc.app/KratiusProc
+          codesign -f -s - --entitlements KratiusProc/KratiusProc.entitlements dist-ci/Payload/KratiusProc.app/KratiusProc
+          cd dist-ci
+          zip -qr KratiusProc.ipa Payload
+          ls -lh KratiusProc.ipa
+
+      - name: Upload KratiusProc.ipa artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: KratiusProc-ipa
+          path: dist-ci/KratiusProc.ipa
+          retention-days: 14
