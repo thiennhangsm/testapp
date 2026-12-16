@@ -7,33 +7,13 @@ ASSETS="$ROOT/VToolProc/Assets.xcassets"
 SRC="$ROOT/VToolProc/Branding"
 
 case "$FLAVOR" in
-  vtool)
+  vtool|"")
     LOGO_SET="BrandLogoVTool.imageset"
     ICON_SET="AppIconVTool.appiconset"
     SRC_DIR="$SRC/VToolHidden"
     ;;
-  i3u)
-    LOGO_SET="BrandLogoI3U.imageset"
-    ICON_SET="AppIconI3U.appiconset"
-    SRC_DIR="$SRC/I3UToolsHidden"
-    ;;
-  ikeypro)
-    LOGO_SET="BrandLogoIKeypro.imageset"
-    ICON_SET="AppIconIKeypro.appiconset"
-    SRC_DIR="$SRC/IKeyproHidden"
-    ;;
-  iactivator)
-    LOGO_SET="BrandLogoIActivator.imageset"
-    ICON_SET="AppIconIActivator.appiconset"
-    SRC_DIR="$SRC/IActivatorHidden"
-    ;;
-  ehidden)
-    LOGO_SET="BrandLogoE.imageset"
-    ICON_SET="AppIconE.appiconset"
-    SRC_DIR="$SRC/EHidden"
-    ;;
   *)
-    echo "Usage: $0 vtool|i3u|ikeypro|iactivator|ehidden" >&2
+    echo "Usage: $0 vtool" >&2
     exit 1
     ;;
 esac

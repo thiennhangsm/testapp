@@ -46,23 +46,6 @@ enum VToolServeAPI {
 
         let url: URL
         switch VToolServeConfig.registrationStyle {
-        case .skynet:
-            guard trimmed.count >= 8 else { return .invalidUDID }
-            var components = URLComponents(url: VToolServeConfig.registrationAPIBase, resolvingAgainstBaseURL: false)!
-            components.queryItems = [
-                URLQueryItem(name: "action", value: "checkSerial"),
-                URLQueryItem(name: "SerialNumber", value: trimmed),
-            ]
-            guard let built = components.url else { return .networkError("bad URL") }
-            url = built
-        case .kratiusServeme:
-            guard let base = VToolServeConfig.vtoolCheckSerialURL else {
-                return .networkError("Serveme URL not configured")
-            }
-            var components = URLComponents(url: base, resolvingAgainstBaseURL: false)!
-            components.queryItems = [URLQueryItem(name: "serial", value: trimmed)]
-            guard let built = components.url else { return .networkError("bad URL") }
-            url = built
         case .thaigsmpro:
             let normalized = trimmed.uppercased().filter { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-") }
             guard normalized.count >= 6, normalized.count <= 32 else {

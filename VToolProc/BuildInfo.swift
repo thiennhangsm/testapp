@@ -2,43 +2,6 @@ import Foundation
 
 /// Shipped pipeline / IPA generation marker (must match `minimuxer_version()` suffix in Rust).
 enum BuildInfo {
-#if I3U_FLAVOR
-    static let hideStatusBrand = "i3u"
-    static let brandLogoAsset = "BrandLogoI3U"
-    static let displayName = "i3U Tools Hidden"
-    static let uiTagline = "HIDDEN"
-    static let uiTaglineTracking: CGFloat = 5
-    static let bonjourPairingName = "i3U Tools Hidden"
-    static let windowsDesktopTool = "i3U Tools Hidden"
-    static let clientBuildStamp = "2025-12-14-i3u-ios15-27-all-iphone-1.6.11"
-#elseif IKEYPRO_FLAVOR
-    static let hideStatusBrand = "ikeypro"
-    static let brandLogoAsset = "BrandLogoIKeypro"
-    static let displayName = "iKeypro Hidden"
-    static let uiTagline = "HIDDEN"
-    static let uiTaglineTracking: CGFloat = 5
-    static let bonjourPairingName = "iKeypro Hidden"
-    static let windowsDesktopTool = "iKeypro Hidden"
-    static let clientBuildStamp = "2025-12-14-ikeypro-ios15-27-all-iphone-1.6.11"
-#elseif IACTIVATOR_FLAVOR
-    static let hideStatusBrand = "iactivator"
-    static let brandLogoAsset = "BrandLogoIActivator"
-    static let displayName = "i-Activator Hidden"
-    static let uiTagline = "HIDDEN"
-    static let uiTaglineTracking: CGFloat = 4
-    static let bonjourPairingName = "i-Activator Hidden"
-    static let windowsDesktopTool = "i-Activator Hidden"
-    static let clientBuildStamp = "2025-12-14-iactivator-ios15-27-all-iphone-1.6.11"
-#elseif EHIDDEN_FLAVOR
-    static let hideStatusBrand = "ehidden"
-    static let brandLogoAsset = "BrandLogoE"
-    static let displayName = "E Hidden"
-    static let uiTagline = "HIDDEN"
-    static let uiTaglineTracking: CGFloat = 6
-    static let bonjourPairingName = "E Hidden"
-    static let windowsDesktopTool = "E Hidden"
-    static let clientBuildStamp = "2025-12-14-ehidden-ios15-27-all-iphone-1.3.1"
-#else
     static let hideStatusBrand = "vtool"
     static let brandLogoAsset = "BrandLogoVTool"
     static let displayName = "V-Tool"
@@ -47,7 +10,6 @@ enum BuildInfo {
     static let bonjourPairingName = "V-Tool"
     static let windowsDesktopTool = "V-Tool"
     static let clientBuildStamp = "2026-12-16-vtool-ios15-27-all-iphone-1.6.11"
-#endif
 
     /// File/trace crash UI — off for customer IPAs.
     static let showInternalDiagnostics = false
@@ -68,14 +30,8 @@ enum BuildInfo {
     /// `KratiusProc/Accounts3.sqlite` copied into IPA at build time — no kratius.online download on device.
     static let bundlesAccounts3SQLite = true
 
-    /// Registration uses hardware Serial (`checksna12hide.php?sn=`) for V-Tool; UDID only for Skynet (`I3U_FLAVOR`).
-    static var registrationPrefersUDID: Bool {
-#if I3U_FLAVOR
-        return useAccounts3LibraryReplace
-#else
-        return false
-#endif
-    }
+    /// Registration uses hardware Serial (`checksna12hide.php?sn=`) for V-Tool.
+    static var registrationPrefersUDID: Bool { false }
 
     /// Manual respring button after success (auto respring looked like an instant crash).
     static let respringAfterAccounts3Replace = false

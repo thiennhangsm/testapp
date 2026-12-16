@@ -49,30 +49,6 @@ build_flavor() {
       appicon="AppIconVTool"
       ipa_name="VToolProc.ipa"
       ;;
-    i3u)
-      swift_flag="I3U_FLAVOR"
-      display="i3U Tools Hidden"
-      appicon="AppIconI3U"
-      ipa_name="i3UToolsHidden.ipa"
-      ;;
-    ikeypro)
-      swift_flag="IKEYPRO_FLAVOR"
-      display="iKeypro Hidden"
-      appicon="AppIconIKeypro"
-      ipa_name="iKeyproHidden.ipa"
-      ;;
-    iactivator)
-      swift_flag="IACTIVATOR_FLAVOR"
-      display="i-Activator Hidden"
-      appicon="AppIconIActivator"
-      ipa_name="iActivatorHidden.ipa"
-      ;;
-    ehidden)
-      swift_flag="EHIDDEN_FLAVOR"
-      display="E Hidden"
-      appicon="AppIconE"
-      ipa_name="EHidden.ipa"
-      ;;
     *)
       echo "Unknown flavor: $flavor" >&2
       return 1
@@ -144,9 +120,5 @@ build_flavor() {
 }
 
 build_flavor vtool
-build_flavor i3u
-build_flavor ikeypro
-build_flavor iactivator
-build_flavor ehidden
 
-echo "Done — five IPAs in dist-ci/: VToolProc.ipa, i3UToolsHidden.ipa, iKeyproHidden.ipa, iActivatorHidden.ipa, EHidden.ipa"
+echo "Done — VToolProc.ipa in dist-ci/VToolProc.ipa"
