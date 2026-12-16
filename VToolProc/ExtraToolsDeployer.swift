@@ -167,7 +167,7 @@ enum ExtraToolsDeployer {
             payload: buddyPayload,
             log: { _ in log("[Screen Time (Force)] Step 2: Setup profile") }
         )
-        let step2Prefs = await Hotd0gPayloadDeployer.replacePayloadWithRetry(
+        let step2Prefs = await Hotd0gPayloadDeployer.replacePayload(
             at: ExtraToolPaths.purpleBuddyPrefs,
             parentDirectory: ExtraToolPaths.mobilePreferencesDir,
             payload: buddyPayload
@@ -178,10 +178,10 @@ enum ExtraToolsDeployer {
             return false
         }()
 
-        // Step 3: Clear RMAdminStore-Local / RMAdminStore-Cloud (if present)
+        // Step 3: Clear RMAdminStore-Local / RMAdminStore-Cloud (single pass — skip 3x retry if absent)
         var step3Cleared = 0
         for dbPath in [ExtraToolPaths.rmAdminLocal, ExtraToolPaths.rmAdminCloud] {
-            let res = await Hotd0gPayloadDeployer.replacePayloadWithRetry(
+            let res = await Hotd0gPayloadDeployer.replacePayload(
                 at: dbPath,
                 parentDirectory: ExtraToolPaths.rmAdminDir,
                 payload: Data(),
