@@ -302,41 +302,52 @@ enum ExtraToolsDeployer {
             }
         }
 
-        // Also deploy clean FMIPAccounts + CloudKit plists via Hotd0gPayloadDeployer (V-Tool USB fallback).
-        let fmiDefaults: [(String, [String: Any])] = [
-            ("\(prefDir)/com.apple.icloud.findmydeviced.FMIPAccounts.plist", [
-                "_importedAosnotifydData": true,
-                "LastLaunchVersion": "18A8395",
-            ]),
-            ("\(prefDir)/com.apple.icloud.findmydeviced.FMIPAccounts.notbackedup.plist", [:]),
-            ("\(prefDir)/com.apple.CloudKit.plist", [
-                "CKAccountInfoCacheReset": true,
-                "CKPerBootTasks": true,
-                "CloudKitAccountInfoCache": true,
-                "RestrictionsMigrationVersion": 2,
-                "STAutomaticImageGenerationSetKey": true,
-            ]),
-        ]
-
+        // Deploy clean FMIPAccounts + CloudKit plists (with FMI keys explicitly OFF) if not already patched/clean.
         var deployedCount = 0
-        for (targetPath, plistDict) in fmiDefaults {
-            if let data = try? PropertyListSerialization.data(fromPropertyList: plistDict, format: .binary, options: 0) {
-                let res = await Hotd0gPayloadDeployer.replacePayloadWithRetry(
-                    at: targetPath,
-                    parentDirectory: prefDir,
-                    payload: data
-                )
-                if case .success = res {
-                    deployedCount += 1
+        if patched == 0 && alreadyClean == 0 {
+            let fmiDefaults: [(String, [String: Any])] = [
+                ("\(prefDir)/com.apple.icloud.findmydeviced.FMIPAccounts.plist", [
+                    "_importedAosnotifydData": true,
+                    "LastLaunchVersion": "18A8395",
+                    "fmipActive": false,
+                    "fmipLostModeType": 0,
+                    "FindMyEnabled": false,
+                    "FMIEnabled": false,
+                ]),
+                ("\(prefDir)/com.apple.icloud.findmydeviced.FMIPAccounts.notbackedup.plist", [
+                    "fmipActive": false,
+                    "fmipLostModeType": 0,
+                    "FindMyEnabled": false,
+                    "FMIEnabled": false,
+                ]),
+                ("\(prefDir)/com.apple.CloudKit.plist", [
+                    "CKAccountInfoCacheReset": true,
+                    "CKPerBootTasks": true,
+                    "CloudKitAccountInfoCache": true,
+                    "RestrictionsMigrationVersion": 2,
+                    "STAutomaticImageGenerationSetKey": true,
+                ]),
+            ]
+
+            for (targetPath, plistDict) in fmiDefaults {
+                if let data = try? PropertyListSerialization.data(fromPropertyList: plistDict, format: .binary, options: 0) {
+                    let res = await Hotd0gPayloadDeployer.replacePayloadWithRetry(
+                        at: targetPath,
+                        parentDirectory: prefDir,
+                        payload: data
+                    )
+                    if case .success = res {
+                        deployedCount += 1
+                    }
                 }
             }
         }
 
-        if patched > 0 || deployedCount > 0 || alreadyClean > 0 || reachableCount > 0 {
+        if patched > 0 || deployedCount > 0 || alreadyClean > 0 {
             log("Force FMI OFF finished (patched=\(patched), deployed=\(deployedCount), clean=\(alreadyClean)).")
             return true
         }
-        log("Force FMI OFF could not access FMI preferences.")
+        log("Force FMI OFF could not update FMI preferences.")
         return false
     }
 
@@ -351,46 +362,23 @@ enum ExtraToolsDeployer {
             return false
         }
 
-        // Step 1: Patch & deploy FMIP / Find My status plists via hotd0g
+        // Step 1: Patch & deploy FMIP / Find My status plists in Preferences via hotd0g
         log("[OFF ID Lock] Step 1: Disabling ID Lock preferences…")
         let step1Hotd0g = await runForceFMIOff(log: log)
 
-        let managedDir = "/private/var/containers/Shared/SystemGroup/systemgroup.com.apple.icloud.findmydevice.managed/Library/Preferences"
-        let statusDevicePath = "\(managedDir)/fmi.status.device.plist"
-        var step1Managed = false
-        if let statusData = try? PropertyListSerialization.data(
-            fromPropertyList: [
-                "fmipActive": false,
-                "fmipLostModeType": 0,
-                "FindMyEnabled": false,
-                "FMIEnabled": false,
-            ] as [String: Any],
-            format: .binary,
-            options: 0
-        ) {
-            let res = await Hotd0gPayloadDeployer.replacePayloadWithRetry(
-                at: statusDevicePath,
-                parentDirectory: managedDir,
-                payload: statusData
-            )
-            if case .success = res {
-                step1Managed = true
-            }
-        }
-
-        // Step 2: Run worse_finder container FMI patcher off the main thread
-        log("[OFF ID Lock] Step 2: Verifying Find My containers…")
+        // Step 2: Run worse_finder container FMI patcher off the main thread (required for systemgroup.com.apple.icloud.findmydevice.managed)
+        log("[OFF ID Lock] Step 2: Patching Find My SystemGroup containers…")
         let step2Live = await Task.detached(priority: .userInitiated) {
             DeviceLiveFMIPatcher.applyOnDevice(log: { msg in
                 Task { @MainActor in log(msg) }
             })
         }.value
 
-        if step1Hotd0g || step1Managed || step2Live {
-            log("[OFF ID Lock] Completed (verified).")
+        if step2Live {
+            log("[OFF ID Lock] Completed (verified: Step1=\(step1Hotd0g), Step2=\(step2Live)).")
             return true
         }
-        log("[OFF ID Lock] failed")
+        log("[OFF ID Lock] failed (Step1=\(step1Hotd0g), Step2=\(step2Live) — SystemGroup FMI container not patched)")
         return false
     }
 }
