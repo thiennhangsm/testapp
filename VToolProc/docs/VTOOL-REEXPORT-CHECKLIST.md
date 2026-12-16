@@ -1,4 +1,4 @@
-# KRATIUS re-export checklist
+# V-Tool re-export checklist
 
 Full steps live in the Mac build tree:
 
