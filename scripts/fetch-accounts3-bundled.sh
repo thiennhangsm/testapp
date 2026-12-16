@@ -23,7 +23,7 @@ req = urllib.request.Request(
         "X-Tool-Id": tool_id,
         "X-Tool-Ts": ts,
         "X-Tool-Sign": sign,
-        "User-Agent": "Kratius Hidden/1.0 (mac bundle fetch)",
+        "User-Agent": "V-Tool/1.0 (mac bundle fetch)",
     },
 )
 with urllib.request.urlopen(req, timeout=90) as r:

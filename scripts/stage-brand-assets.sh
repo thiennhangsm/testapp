@@ -7,7 +7,7 @@ ASSETS="$ROOT/VToolProc/Assets.xcassets"
 SRC="$ROOT/VToolProc/Branding"
 
 case "$FLAVOR" in
-  vtool|kratius)
+  vtool)
     LOGO_SET="BrandLogoVTool.imageset"
     ICON_SET="AppIconVTool.appiconset"
     SRC_DIR="$SRC/VToolHidden"

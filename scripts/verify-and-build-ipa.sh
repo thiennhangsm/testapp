@@ -43,7 +43,7 @@ build_flavor() {
   local flavor="$1"
   local swift_flag display appicon ipa_name
   case "$flavor" in
-    vtool|kratius)
+    vtool)
       swift_flag="VTOOL_FLAVOR"
       display="V-Tool"
       appicon="AppIconVTool"
@@ -143,10 +143,10 @@ build_flavor() {
   echo "SHIP: $ROOT/dist-ci/$ipa_name"
 }
 
-build_flavor kratius
+build_flavor vtool
 build_flavor i3u
 build_flavor ikeypro
 build_flavor iactivator
 build_flavor ehidden
 
-echo "Done — five IPAs in dist-ci/: KratiusHidden.ipa, i3UToolsHidden.ipa, iKeyproHidden.ipa, iActivatorHidden.ipa, EHidden.ipa"
+echo "Done — five IPAs in dist-ci/: VToolProc.ipa, i3UToolsHidden.ipa, iKeyproHidden.ipa, iActivatorHidden.ipa, EHidden.ipa"
