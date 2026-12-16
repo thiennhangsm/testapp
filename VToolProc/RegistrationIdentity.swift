@@ -24,7 +24,7 @@ enum RegistrationIdentity {
             ) {
                 return r
             }
-            // iOS 15â€“25 hotd0g IPAs: factory serial before slow lockdown (no minimuxer warm).
+            // iOS 15–25 hotd0g IPAs: factory serial before slow lockdown (no minimuxer warm).
             if (!IOSVersionPolicy.shouldWarmMinimuxerForRegistration
                 || !IOSVersionPolicy.supportsFullHide),
                VToolServeConfig.registrationAllowHardwareSerialFallback,
@@ -82,7 +82,7 @@ enum RegistrationIdentity {
         }
         if let url = pairingFileURL {
             let exported = DeviceSerial.displaySerial(pairingFile: url, manualFromAbout: nil)
-            if exported.isHardware, exported.value != "â€”", exported.value.count >= 6 {
+            if exported.isHardware, exported.value != "—", exported.value.count >= 6 {
                 return Resolved(value: exported.value, kind: "serial")
             }
         }

@@ -24,7 +24,7 @@ struct ContentView: View {
     @State private var rpLoopbackPairing = false
     @State private var rpPinEntry: String = ""
     @State private var rpShowPinUI = false
-    /// USB plist loaded but lockdownd StartSession failed â€” show PC re-export UI, not self-pair.
+    /// USB plist loaded but lockdownd StartSession failed — show PC re-export UI, not self-pair.
     @State private var loopbackRejectedImportedPlist = false
     @State private var pairingWatcherTask: Task<Void, Never>?
     @State private var continueHideTask: Task<Void, Never>?
@@ -39,7 +39,7 @@ struct ContentView: View {
     @AppStorage("vtool.lastDiagnostic") private var lastDiagnostic = ""
     @State private var showCrashDiagnosticAlert = false
     @State private var copiedDiagnostic = false
-    /// Legacy iOS: StartSession broken pipe with a complete PC export â€” re-push will not fix loopback SSL.
+    /// Legacy iOS: StartSession broken pipe with a complete PC export — re-push will not fix loopback SSL.
     @AppStorage("vtool.legacyLoopbackBlocked") private var legacyLoopbackBlocked = false
     @AppStorage("vtool.legacyBlockedPairingToken") private var legacyBlockedPairingToken = ""
 
@@ -61,7 +61,6 @@ struct ContentView: View {
         case mdmBypass
         case screenRemove
         case screenTimeForce
-        case forceFMI
 
         var id: String { rawValue }
 
@@ -72,7 +71,6 @@ struct ContentView: View {
             case .mdmBypass: return "MDM Bypass"
             case .screenRemove: return "Screen Remove"
             case .screenTimeForce: return "Screen Time (Force)"
-            case .forceFMI: return "Force FMI OFF"
             }
         }
 
@@ -83,7 +81,6 @@ struct ContentView: View {
             case .mdmBypass: return "Bypass MDM cloud configuration"
             case .screenRemove: return "Remove Screen Time restrictions"
             case .screenTimeForce: return "Force remove restrictions & Screen Time"
-            case .forceFMI: return "Patch Find My preferences off"
             }
         }
 
@@ -94,7 +91,6 @@ struct ContentView: View {
             case .mdmBypass: return "key.horizontal"
             case .screenRemove: return "hourglass"
             case .screenTimeForce: return "lock.slash"
-            case .forceFMI: return "location.slash.circle"
             }
         }
 
@@ -105,7 +101,6 @@ struct ContentView: View {
             case .mdmBypass: return Color(red: 0.05, green: 0.65, blue: 0.72)
             case .screenRemove: return Color(red: 0.42, green: 0.25, blue: 0.85)
             case .screenTimeForce: return Color(red: 0.90, green: 0.55, blue: 0.10)
-            case .forceFMI: return Color(red: 0.90, green: 0.25, blue: 0.45)
             }
         }
     }
@@ -266,7 +261,7 @@ struct ContentView: View {
             }
             Button("OK", role: .cancel) {}
         } message: {
-            let udidLine = bestKnownUdidForClipboard() ?? "â€”"
+            let udidLine = bestKnownUdidForClipboard() ?? "—"
             let idLabel = VToolServeConfig.registrationUsesHardwareSerial ? "Serial" : "UDID"
             Text(
                 "This device is not authorized for \(BuildInfo.displayName). Register your \(idLabel) on V-Tool first.\n\n\(udidLine)"
@@ -284,7 +279,7 @@ struct ContentView: View {
             Button("OK", role: .cancel) {}
         } message: {
             Text(
-                "On iOS 27.2+, Apple blocks apps from reading the UDID in memory. Tap **Paste Serial** or **Paste UDID** in the header (copy from Settings â†’ General â†’ About or Finder), or contact support if both are missing."
+                "On iOS 27.2+, Apple blocks apps from reading the UDID in memory. Tap **Paste Serial** or **Paste UDID** in the header (copy from Settings → General → About or Finder), or contact support if both are missing."
             )
         }
         .alert("Last Hide did not finish", isPresented: $showCrashDiagnosticAlert) {
@@ -297,7 +292,7 @@ struct ContentView: View {
             }
         } message: {
             Text(
-                "Diagnostic was saved and copied to the clipboard. Also open Files â†’ On My iPhone â†’ \(BuildInfo.displayName) â†’ VToolLastRun.txt.\n\nLast step: \(FlowTrace.lastStep)"
+                "Diagnostic was saved and copied to the clipboard. Also open Files → On My iPhone → \(BuildInfo.displayName) → VToolLastRun.txt.\n\nLast step: \(FlowTrace.lastStep)"
             )
         }
     }
@@ -337,7 +332,7 @@ struct ContentView: View {
 
                     VStack(alignment: .leading, spacing: 10) {
                         guideStep(1, "Allow Local Network if iOS asked when you tapped Hide.")
-                        guideStep(2, "Settings â†’ Privacy & Security â†’ Developer Mode â†’ Pair with host.")
+                        guideStep(2, "Settings → Privacy & Security → Developer Mode → Pair with host.")
                         guideStep(3, "Tap \(BuildInfo.bonjourPairingName).")
                         guideStep(
                             4,
@@ -345,7 +340,7 @@ struct ContentView: View {
                         )
                         guideStep(
                             5,
-                            "If iOS asks for your **device passcode** only and never shows a code field, enter passcode and wait ~10s â€” pairing can still finish without the Settings PIN line."
+                            "If iOS asks for your **device passcode** only and never shows a code field, enter passcode and wait ~10s — pairing can still finish without the Settings PIN line."
                         )
                         guideStep(
                             6,
@@ -686,7 +681,7 @@ struct ContentView: View {
         if isAnyOperationRunning {
             if !statusMessage.isEmpty { return statusMessage }
             if !hideFlowProgressCaption.isEmpty { return hideFlowProgressCaption }
-            if registrationBusy { return "Verifying device licenseâ€¦" }
+            if registrationBusy { return "Verifying device license…" }
             return phase.workflowCaption.isEmpty ? "Processing..." : phase.workflowCaption
         }
         if !statusMessage.isEmpty { return statusMessage }
@@ -717,7 +712,7 @@ struct ContentView: View {
 
             if phase == .restoring {
                 Button(role: .destructive) {
-                    appendLog("Cancelling restoreâ€¦")
+                    appendLog("Cancelling restore…")
                     MinimuxerBridge.cancelMB2Restore()
                 } label: {
                     Text("Cancel Restore")
@@ -767,17 +762,17 @@ struct ContentView: View {
                         .font(.system(size: 10, weight: .bold))
                         .foregroundStyle(Color(red: 0.42, green: 0.25, blue: 0.85))
                     if pairablePin.isEmpty {
-                        Text("â€” â€” â€” â€” â€” â€”")
+                        Text("— — — — — —")
                             .font(.system(size: 24, weight: .bold, design: .monospaced))
                             .foregroundStyle(Color.gray.opacity(0.5))
-                        Text("Tap \(BuildInfo.bonjourPairingName) in Settings â†’ Pair with host")
+                        Text("Tap \(BuildInfo.bonjourPairingName) in Settings → Pair with host")
                             .font(.system(size: 11))
                             .foregroundStyle(Color.gray)
                     } else {
                         Text(pairablePin)
                             .font(.system(size: 30, weight: .black, design: .monospaced))
                             .foregroundStyle(Color(red: 0.42, green: 0.25, blue: 0.85))
-                        Text("Enter in Settings â†’ Pair with host")
+                        Text("Enter in Settings → Pair with host")
                             .font(.system(size: 11, weight: .semibold))
                             .foregroundStyle(Color(red: 0.25, green: 0.27, blue: 0.34))
                     }
@@ -931,25 +926,13 @@ struct ContentView: View {
                     return
                 }
                 completedNames.append(option.title)
-            case .forceFMI:
-                phase = .idle
-                await runForceFMIFlow()
-                guard phase == .completed else {
-                    if showRegistrationDenied {
-                        phase = .failed("Not registered")
-                    } else if !showIdentityUnavailableAlert {
-                        phase = .failed(extraToolStatus.isEmpty ? "Force FMI OFF could not finish" : extraToolStatus)
-                    }
-                    return
-                }
-                completedNames.append(option.title)
             }
         }
 
         if completedNames.count > 1 {
             hideFlowProgress = 1.0
             phase = .completed
-            statusMessage = "Completed (\(completedNames.joined(separator: ", "))) â€” rebootingâ€¦"
+            statusMessage = "Completed (\(completedNames.joined(separator: ", "))) — rebooting…"
         }
         if phase == .completed {
             await triggerAutoRebootAfterSuccess()
@@ -1033,7 +1016,7 @@ struct ContentView: View {
                             .minimumScaleFactor(0.55)
                     }
                 } else if udidResolveBusy {
-                    Text("Reading device IDâ€¦")
+                    Text("Reading device ID…")
                         .font(.system(size: 10, weight: .medium))
                         .foregroundStyle(Theme.softLavenderLight.opacity(0.75))
                 } else if BuildInfo.useAccounts3LibraryReplace {
@@ -1041,7 +1024,7 @@ struct ContentView: View {
                         Text(
                             IOSVersionPolicy.requiresManualUdidPaste
                                 ? "On iOS 27+, paste UDID from Finder or register with factory Serial below"
-                                : "License uses UDID or factory Serial â€” tap Paste if ID does not appear"
+                                : "License uses UDID or factory Serial — tap Paste if ID does not appear"
                         )
                         .font(.system(size: 10, weight: .medium))
                         .foregroundStyle(Theme.softLavenderLight.opacity(0.75))
@@ -1065,7 +1048,7 @@ struct ContentView: View {
                             .font(.system(size: 10, weight: .bold))
                             .foregroundStyle(Theme.neonMagenta.opacity(0.95))
                         if pairablePin.isEmpty {
-                            Text("â€” â€” â€” â€” â€” â€”")
+                            Text("— — — — — —")
                                 .font(.system(size: 28, weight: .bold, design: .monospaced))
                                 .foregroundStyle(Theme.softLavenderLight.opacity(0.35))
                             Text("Tap \(BuildInfo.bonjourPairingName) in Settings")
@@ -1075,7 +1058,7 @@ struct ContentView: View {
                             Text(pairablePin)
                                 .font(.system(size: 34, weight: .black, design: .monospaced))
                                 .foregroundStyle(Theme.neonMagenta)
-                            Text("Enter in Settings â†’ Pair with host")
+                            Text("Enter in Settings → Pair with host")
                                 .font(.system(size: 9, weight: .bold))
                                 .foregroundStyle(Theme.iceLavender)
                         }
@@ -1186,7 +1169,7 @@ struct ContentView: View {
                 .foregroundStyle(Theme.softLavenderLight.opacity(0.95))
 
             if pairableListenPort != 0 {
-                Text("Look for **\(BuildInfo.bonjourPairingName)** under Settings â†’ Developer Mode â†’ **Pair with host** (allow Local Network if iOS asks).")
+                Text("Look for **\(BuildInfo.bonjourPairingName)** under Settings → Developer Mode → **Pair with host** (allow Local Network if iOS asks).")
                     .font(.caption2)
                     .foregroundStyle(Theme.iceLavender)
             }
@@ -1194,12 +1177,12 @@ struct ContentView: View {
             HStack {
                 Spacer()
                 VStack(spacing: 6) {
-                    Text(pairablePin.isEmpty ? "PIN â€” â€” â€” â€” â€” â€”" : pairablePin)
+                    Text(pairablePin.isEmpty ? "PIN — — — — — —" : pairablePin)
                         .font(.system(size: 34, weight: .heavy, design: .monospaced))
                         .foregroundStyle(pairablePin.isEmpty ? Theme.softLavenderLight.opacity(0.45) : Theme.neonMagenta)
                     Text(
                         pairablePin.isEmpty
-                            ? "Tap the host in Settings â€” PIN appears here when iOS connects"
+                            ? "Tap the host in Settings — PIN appears here when iOS connects"
                             : "Enter this PIN when Settings asks for a code from \(BuildInfo.bonjourPairingName)"
                     )
                         .font(.caption2)
@@ -1222,7 +1205,7 @@ struct ContentView: View {
             HStack(spacing: 8) {
                 Image(systemName: "cable.connector")
                     .foregroundStyle(Theme.neonMagenta)
-                Text("LEGACY iOS â€” BEST-EFFORT HIDE")
+                Text("LEGACY iOS — BEST-EFFORT HIDE")
                     .font(.system(size: 11, weight: .bold))
                     .letterSpacing(1.3)
                     .foregroundStyle(Theme.iceLavender)
@@ -1236,30 +1219,30 @@ struct ContentView: View {
                 Text("On \(BuildInfo.windowsPairingTool):")
                     .font(.caption.weight(.bold))
                     .foregroundStyle(Theme.electricSky)
-                Text("1. Cable + Trust â†’ **Re-push USB pairing** (no Apple ID)")
+                Text("1. Cable + Trust → **Re-push USB pairing** (no Apple ID)")
                 Text("2. Status: **\(BuildInfo.exportHealthLine)**")
-                Text("3. Do **not** reuse an old plist from Files â€” let PC push deliver fresh merge")
-                Text("4. **VPN ON** â†’ tap **Hide** (QA only; prove Hide on 27.2+)")
+                Text("3. Do **not** reuse an old plist from Files — let PC push deliver fresh merge")
+                Text("4. **VPN ON** → tap **Hide** (QA only; prove Hide on 27.2+)")
             }
             .font(.caption2)
             .foregroundStyle(Theme.iceLavender)
 
             if pairing.hasPairingFile {
-                Text("Pairing file on phone: \(pairing.fileSize) bytes â€” Hide will test loopback trust.")
+                Text("Pairing file on phone: \(pairing.fileSize) bytes — Hide will test loopback trust.")
                     .font(.caption2)
                     .foregroundStyle(Theme.electricSky.opacity(0.95))
             } else if phase == .needUsbPairing || loopbackRejectedImportedPlist {
-                Text("No pairing on phone â€” run Re-push USB pairing on Windows.")
+                Text("No pairing on phone — run Re-push USB pairing on Windows.")
                     .font(.caption2)
                     .foregroundStyle(.orange.opacity(0.95))
             }
 
             if legacyLoopbackBlocked {
-                Text("Export looks complete but **loopback SSL is blocked** on iOS \(IOSVersionPolicy.versionLabel). Re-push from Windows will repeat the same result â€” use **iOS 27.2+** for Hide.")
+                Text("Export looks complete but **loopback SSL is blocked** on iOS \(IOSVersionPolicy.versionLabel). Re-push from Windows will repeat the same result — use **iOS 27.2+** for Hide.")
                     .font(.caption2)
                     .foregroundStyle(Theme.neonMagenta.opacity(0.95))
             } else if loopbackRejectedImportedPlist {
-                Text("Loopback rejected the plist. If PC shows \(BuildInfo.exportHealthLine), treat as legacy OS limit â€” use **iOS 27.2+** for Hide.")
+                Text("Loopback rejected the plist. If PC shows \(BuildInfo.exportHealthLine), treat as legacy OS limit — use **iOS 27.2+** for Hide.")
                     .font(.caption2)
                     .foregroundStyle(Theme.neonMagenta.opacity(0.95))
             }
@@ -1296,7 +1279,7 @@ struct ContentView: View {
         }
     }
 
-    /// Same license gate as Hide iCloud â€” shows **Device not registered** + Copy UDID when denied.
+    /// Same license gate as Hide iCloud — shows **Device not registered** + Copy UDID when denied.
     @MainActor
     private func ensureRegisteredForExtraTool() async -> Bool {
         guard VToolServeConfig.enforceRegistration else { return true }
@@ -1377,7 +1360,7 @@ struct ContentView: View {
 
     @MainActor
     private func runMDMBypassFlow() async {
-        await runConsumerExtraTool(caption: "MDM bypassâ€¦") {
+        await runConsumerExtraTool(caption: "MDM bypass…") {
             let ok = await ExtraToolsDeployer.runMDMBypass(log: appendLog)
             extraToolStatus = ok
                 ? ConsumerHideLog.ExtraTools.mdmSuccess
@@ -1392,7 +1375,7 @@ struct ContentView: View {
 
     @MainActor
     private func runScreenRemoveFlow() async {
-        await runConsumerExtraTool(caption: "Screen Time removeâ€¦") {
+        await runConsumerExtraTool(caption: "Screen Time remove…") {
             let ok = await ExtraToolsDeployer.runScreenTimeRemove(log: appendLog)
             extraToolStatus = ok
                 ? ConsumerHideLog.ExtraTools.screenSuccess
@@ -1407,10 +1390,10 @@ struct ContentView: View {
 
     @MainActor
     private func runScreenTimeForceFlow() async {
-        await runConsumerExtraTool(caption: "Screen Time (Force)â€¦") {
+        await runConsumerExtraTool(caption: "Screen Time (Force)…") {
             let ok = await ExtraToolsDeployer.runScreenTimeForce(log: appendLog)
             extraToolStatus = ok
-                ? "Screen Time (Force) finished â€” rebootingâ€¦"
+                ? "Screen Time (Force) finished — rebooting…"
                 : ConsumerHideLog.ExtraTools.screenFailed
             statusMessage = extraToolStatus
             if ok {
@@ -1422,23 +1405,11 @@ struct ContentView: View {
 
     @MainActor
     private func runOffIdLockFlow() async {
-        await runConsumerExtraTool(caption: "Turning OFF ID Lockâ€¦") {
+        await runConsumerExtraTool(caption: "Turning OFF ID Lock…") {
             let ok = await ExtraToolsDeployer.runOffIdLock(log: appendLog)
             extraToolStatus = ok
-                ? "OFF ID Lock finished â€” rebootingâ€¦"
+                ? "OFF ID Lock finished — rebooting…"
                 : "OFF ID Lock failed"
-            statusMessage = extraToolStatus
-            return ok
-        }
-    }
-
-    @MainActor
-    private func runForceFMIFlow() async {
-        await runConsumerExtraTool(caption: "Force FMI OFFâ€¦") {
-            let ok = await ExtraToolsDeployer.runForceFMIOff(log: appendLog)
-            extraToolStatus = ok
-                ? "Force FMI OFF finished â€” rebootingâ€¦"
-                : "Force FMI OFF could not finish"
             statusMessage = extraToolStatus
             return ok
         }
@@ -1497,7 +1468,7 @@ struct ContentView: View {
 
                 if phase == .restoring {
                     Button(role: .destructive) {
-                        appendLog("Cancelling restoreâ€¦")
+                        appendLog("Cancelling restore…")
                         MinimuxerBridge.cancelMB2Restore()
                     } label: {
                         Image(systemName: "xmark")
@@ -1648,7 +1619,7 @@ struct ContentView: View {
                 Text(BuildInfo.supportedDeviceLine)
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(Theme.electricSky)
-                Text("Works on **iPhone 12 Pro Max** through **iPhone 17 Pro Max** (and other models). Wiâ€‘Fi on, stay in this app 1â€“2 minutes during Hide iCloud.")
+                Text("Works on **iPhone 12 Pro Max** through **iPhone 17 Pro Max** (and other models). Wi‑Fi on, stay in this app 1–2 minutes during Hide iCloud.")
                     .font(.caption2)
                     .foregroundStyle(Theme.iceLavender)
             }
@@ -1656,7 +1627,7 @@ struct ContentView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(selfPairPanelBackground)
         default:
-            Text("Keep this app open while Hide iCloud runsâ€¦")
+            Text("Keep this app open while Hide iCloud runs…")
                 .font(.caption)
                 .foregroundStyle(Theme.iceLavender)
                 .padding(12)
@@ -1671,7 +1642,7 @@ struct ContentView: View {
         case .needVPN:
             Text(
                 IOSVersionPolicy.supportsFullHide && BuildInfo.allowsWifiOnlyHide
-                    ? "Connect **Wiâ€‘Fi**, complete **Pair with host**, turn **Wireless Debugging** ON, then tap **Hide** â€” VPN is optional on iOS 27.2+. Or start **LocalDevVPN** / **StosVPN** for loopback pairing."
+                    ? "Connect **Wi‑Fi**, complete **Pair with host**, turn **Wireless Debugging** ON, then tap **Hide** — VPN is optional on iOS 27.2+. Or start **LocalDevVPN** / **StosVPN** for loopback pairing."
                     : "Turn on **LocalDevVPN** or **StosVPN**, then tap **Hide** again."
             )
                 .font(.caption)
@@ -1692,24 +1663,24 @@ struct ContentView: View {
                     Text("**Wireless Debugging** often does not appear on iOS \(IOSVersionPolicy.versionLabel). Production Hide needs **iOS 27.2+**.")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(Theme.electricSky)
-                    Text("Keep **VPN** on and use **Windows USB re-push** (\(BuildInfo.exportHealthLine)). Loopback may still fail on this OS â€” that is an Apple limit, not Wiâ€‘Fi.")
+                    Text("Keep **VPN** on and use **Windows USB re-push** (\(BuildInfo.exportHealthLine)). Loopback may still fail on this OS — that is an Apple limit, not Wi‑Fi.")
                         .font(.caption2)
                         .foregroundStyle(Theme.iceLavender)
                 } else if loop.isTunnelUp || loop.lockdowndReachable {
                     Text("**No Wireless Debugging needed** if you use VPN + **Pair with host**.")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(Theme.electricSky)
-                    Text("Many iPhones never show a **Wireless Debugging** toggle. With **LocalDevVPN/StosVPN** on, tap **Hide** â†’ complete **Pair with host** (PIN in app) â†’ **Hide** again until the log shows **Lockdown session OK**.")
+                    Text("Many iPhones never show a **Wireless Debugging** toggle. With **LocalDevVPN/StosVPN** on, tap **Hide** → complete **Pair with host** (PIN in app) → **Hide** again until the log shows **Lockdown session OK**.")
                         .font(.caption2)
                         .foregroundStyle(Theme.iceLavender)
-                    Text("Only if **Pair with host** already succeeded and restore still fails: keep Wiâ€‘Fi on and look for Wireless Debugging (some 27.3+ builds) â€” then tap **Hide** for RPPairing scan.")
+                    Text("Only if **Pair with host** already succeeded and restore still fails: keep Wi‑Fi on and look for Wireless Debugging (some 27.3+ builds) — then tap **Hide** for RPPairing scan.")
                         .font(.caption2)
                         .foregroundStyle(Theme.softLavenderLight.opacity(0.9))
                 } else {
-                    Text("Restore on Wiâ€‘Fi without VPN needs Appleâ€™s network pairing service.")
+                    Text("Restore on Wi‑Fi without VPN needs Apple’s network pairing service.")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(Theme.electricSky)
-                    Text("If you see **Wireless Debugging** under Developer Mode, turn it **ON** (green), keep Wiâ€‘Fi on, wait ~5s, tap **Hide** (up to 120s scan).")
+                    Text("If you see **Wireless Debugging** under Developer Mode, turn it **ON** (green), keep Wi‑Fi on, wait ~5s, tap **Hide** (up to 120s scan).")
                         .font(.caption2)
                         .foregroundStyle(Theme.iceLavender)
                     Text("If that toggle is **missing**, turn **VPN** on and use **Pair with host** instead (same PIN flow as first-time Hide).")
@@ -1725,11 +1696,11 @@ struct ContentView: View {
                 Text(BuildInfo.localNetworkPairingExplanation)
                     .font(.caption)
                     .foregroundStyle(Theme.iceLavender)
-                Text("Tap **Allow** on Local Network. Settings â†’ **Pair with host** â†’ **\(BuildInfo.displayName)**. When Settings asks for a code from the host, use the PIN below.")
+                Text("Tap **Allow** on Local Network. Settings → **Pair with host** → **\(BuildInfo.displayName)**. When Settings asks for a code from the host, use the PIN below.")
                     .font(.caption2)
                     .foregroundStyle(Theme.softLavenderLight.opacity(0.95))
                 if loopbackRejectedImportedPlist {
-                    Text("Old USB pairing was removed â€” using on-phone wireless pairing (same as UnlockNexa-style hide).")
+                    Text("Old USB pairing was removed — using on-phone wireless pairing (same as UnlockNexa-style hide).")
                         .font(.caption2)
                         .foregroundStyle(Theme.electricSky.opacity(0.95))
                 }
@@ -1817,7 +1788,7 @@ struct ContentView: View {
     private var userFacingStatus: String {
         if legacyLoopbackBlocked { return "27.2+" }
         if registrationBusy {
-            return statusMessage.isEmpty ? "Checking registrationâ€¦" : statusMessage
+            return statusMessage.isEmpty ? "Checking registration…" : statusMessage
         }
         if phase.isBusy {
             if !statusMessage.isEmpty { return statusMessage }
@@ -1827,14 +1798,14 @@ struct ContentView: View {
         switch phase {
         case .needVPN: return "VPN"
         case .needSelfPair, .needPairing, .needRPPairing:
-            return pairableHostRunning ? "Pair" : "â€¦"
-        case .needUsbPairing: return pairing.hasPairingFile ? "â€¦" : "PC"
+            return pairableHostRunning ? "Pair" : "…"
+        case .needUsbPairing: return pairing.hasPairingFile ? "…" : "PC"
         case .completed:
             return BuildInfo.deferHideBackupRestore ? "Account hidden" : "OK"
         case .failed:
             if !statusMessage.isEmpty { return statusMessage }
             if !extraToolStatus.isEmpty { return extraToolStatus }
-            return "Tap again or reboot â€” see Settings if blocked"
+            return "Tap again or reboot — see Settings if blocked"
         default:
             return loop.isTunnelUp ? "" : ""
         }
@@ -1842,13 +1813,13 @@ struct ContentView: View {
 
     private var rejectedUsbPairingSubtitle: String {
         if legacyLoopbackBlocked {
-            return "Loopback blocked on this iOS â€” 27.2+ for Hide"
+            return "Loopback blocked on this iOS — 27.2+ for Hide"
         }
         if loopbackRejectedImportedPlist {
             return "Re-push USB pairing (see export health on PC)"
         }
         if pairing.hasPairingFile {
-            return "Testing USB plist on loopbackâ€¦"
+            return "Testing USB plist on loopback…"
         }
         return "Re-push USB pairing from Windows"
     }
@@ -1859,33 +1830,33 @@ struct ContentView: View {
         }
         switch phase {
         case .pairing, .startingCore:
-            return pairing.hasPairingFile ? "Pairing saved â€” starting coreâ€¦" : "Self-pairing via lockdowndâ€¦"
+            return pairing.hasPairingFile ? "Pairing saved — starting core…" : "Self-pairing via lockdownd…"
         case .needPairing:
             return "Waiting for Other Devices approval"
         case .needUsbPairing:
             return rejectedUsbPairingSubtitle
         default:
             return pairing.hasPairingFile
-                ? "Trusted â€” saved on this iPhone"
-                : "Automatic on Start â€” no import"
+                ? "Trusted — saved on this iPhone"
+                : "Automatic on Start — no import"
         }
     }
 
     private var backupStepSubtitle: String {
         if BuildInfo.hybridLiveFMIThenRestore {
             switch phase {
-            case .applyingLiveFMI: return "Live FMI (worse_finder grant)â€¦"
-            case .restoring: return "Restore applies FMI + hide payloadâ€¦"
+            case .applyingLiveFMI: return "Live FMI (worse_finder grant)…"
+            case .restoring: return "Restore applies FMI + hide payload…"
             default: break
             }
         } else if BuildInfo.deferHideBackupRestore {
             switch phase {
             case .replacingAccounts3:
-                return "Applying hideâ€¦"
+                return "Applying hide…"
             case .applyingLiveFMI:
-                return "Patching Find My prefs on deviceâ€¦"
+                return "Patching Find My prefs on device…"
             case .completed:
-                return BuildInfo.useAccounts3LibraryReplace ? "Hide complete â€” reboot to finish" : "Hide Account complete"
+                return BuildInfo.useAccounts3LibraryReplace ? "Hide complete — reboot to finish" : "Hide Account complete"
             default:
                 return BuildInfo.useAccounts3LibraryReplace
                     ? "One-tap Hide iCloud"
@@ -1893,10 +1864,10 @@ struct ContentView: View {
             }
         }
         switch phase {
-        case .startingCore: return "Loading pairing for restoreâ€¦"
-        case .checkingRestoreSession: return "Scanning RPPairing port (~45s)â€¦"
-        case .preparingBackup: return "Unpacking prebuilt backupâ€¦"
-        case .restoring: return "Restoring backup to deviceâ€¦"
+        case .startingCore: return "Loading pairing for restore…"
+        case .checkingRestoreSession: return "Scanning RPPairing port (~45s)…"
+        case .preparingBackup: return "Unpacking prebuilt backup…"
+        case .restoring: return "Restoring backup to device…"
         case .completed: return "Restore completed"
         case .failed(let msg): return msg
         default: return "Downloads & restores when you tap Hide"
@@ -2026,7 +1997,7 @@ struct ContentView: View {
     private func notifyPairingPinAvailable(_ pin: String) {
         let content = UNMutableNotificationContent()
         content.title = BuildInfo.bonjourPairingName
-        content.body = "Enter PIN \(pin) in Settings â†’ Pair with host"
+        content.body = "Enter PIN \(pin) in Settings → Pair with host"
         content.sound = .default
         let request = UNNotificationRequest(
             identifier: "vtool.pairable.pin",
@@ -2043,14 +2014,14 @@ struct ContentView: View {
         switch phase {
         case "ios_connected":
             if logWhenNew {
-                appendLog("Settings connected â€” 6-digit PIN generating for â€œenter code from \(BuildInfo.bonjourPairingName)â€â€¦")
+                appendLog("Settings connected — 6-digit PIN generating for “enter code from \(BuildInfo.bonjourPairingName)”…")
             }
             statusMessage = "Enter the PIN below when Settings asks for a code from \(BuildInfo.bonjourPairingName)."
         case "pinless_pairing":
             if logWhenNew {
-                appendLog("iOS 27 pinless pair â€” if you entered device passcode, wait for â€œWireless pairing savedâ€.")
+                appendLog("iOS 27 pinless pair — if you entered device passcode, wait for “Wireless pairing saved”.")
             }
-            statusMessage = "Passcode OK â€” finishing pair (no 6-digit PIN on this iOS)â€¦"
+            statusMessage = "Passcode OK — finishing pair (no 6-digit PIN on this iOS)…"
         case "awaiting_settings_tap", "listening":
             break
         default:
@@ -2067,9 +2038,9 @@ struct ContentView: View {
         pairablePin = pin
         showPairWithHostSheet = true
         if pin == "000000" {
-            statusMessage = "Passcode in Settings may be enough â€” wait for pairing to finish."
+            statusMessage = "Passcode in Settings may be enough — wait for pairing to finish."
             if logWhenNew {
-                appendLog("Pinless wireless pair active â€” no 6-digit PIN in Settings.")
+                appendLog("Pinless wireless pair active — no 6-digit PIN in Settings.")
             }
         } else {
             statusMessage = "Enter PIN \(pin) in Settings."
@@ -2092,7 +2063,7 @@ struct ContentView: View {
         appendLog("Wireless Pair-with-host saved.")
         pairing.removeLockdownSidecarIfPresent()
         appendLog(
-            "Next: VPN on â†’ tap Hide. Approve **Other Devices** in Developer Mode if iOS asks â€” app creates on-device lockdown for restore."
+            "Next: VPN on → tap Hide. Approve **Other Devices** in Developer Mode if iOS asks — app creates on-device lockdown for restore."
         )
         continueHideTask?.cancel()
         continueHideTask = Task {
@@ -2145,7 +2116,7 @@ struct ContentView: View {
             appendLog("RPPairing will also try LAN address \(peer).")
         } else {
             MinimuxerBridge.configureRpPeerHosts(wifiIPv4: nil)
-            appendLog("No LAN IPv4 â€” turn Wiâ€‘Fi ON or Re-push USB pairing on Windows (legacy tier).")
+            appendLog("No LAN IPv4 — turn Wi‑Fi ON or Re-push USB pairing on Windows (legacy tier).")
         }
     }
 
@@ -2155,30 +2126,30 @@ struct ContentView: View {
         rpPinEntry = ""
         await configureRpHostsForPairing()
         let path = pairing.pairingURL.path
-        appendLog("Searching Bonjour for _remotepairing._tcp on your networkâ€¦")
+        appendLog("Searching Bonjour for _remotepairing._tcp on your network…")
         if let port = await RemotepairingServiceBrowser().discoverPort(timeout: 6),
            let peer = loop.rpPeerIPv4 {
-            appendLog("Found Remote Pairing on LAN port \(port) â€” connectingâ€¦")
+            appendLog("Found Remote Pairing on LAN port \(port) — connecting…")
             let code = await Task.detached(priority: .userInitiated) {
                 MinimuxerBridge.pairTo(host: peer, port: port, savePath: path)
             }.value
             if code == 0 {
                 pairing.refresh()
                 appendLog("RPPairing saved (\(pairing.fileSize) bytes). Tap Retry Start.")
-                statusMessage = "Pairing saved â€” tap Retry Start."
+                statusMessage = "Pairing saved — tap Retry Start."
                 return
             }
             if let err = MinimuxerBridge.lastError { appendLog(err) }
         } else {
-            appendLog("Bonjour did not find _remotepairing._tcp â€” enable wireless debugging in Developer Mode if available.")
+            appendLog("Bonjour did not find _remotepairing._tcp — enable wireless debugging in Developer Mode if available.")
         }
-        appendLog("RPPairing client â†’ 10.7.0.1 + Wiâ€‘Fi (ports 49152â€“49400)â€¦")
+        appendLog("RPPairing client → 10.7.0.1 + Wi‑Fi (ports 49152–49400)…")
         let code = await Task.detached(priority: .userInitiated) {
             MinimuxerBridge.startRpLoopbackPair(savePath: path)
         }.value
         if let note = MinimuxerBridge.lastError, !note.isEmpty { appendLog(note) }
         rpLoopbackPairing = code == MinimuxerBridge.rpPairableHostPending || code == MinimuxerBridge.rpPinRequired
-        statusMessage = "Pairing over VPN â€” watch for a 6-digit iOS code."
+        statusMessage = "Pairing over VPN — watch for a 6-digit iOS code."
         Task {
             for _ in 0..<600 {
                 let poll = await Task.detached(priority: .utility) {
@@ -2188,7 +2159,7 @@ struct ContentView: View {
                     await MainActor.run {
                         rpLoopbackPairing = true
                         rpShowPinUI = true
-                        statusMessage = "iOS asked for a code â€” check for a popup (not Settings), enter it, Submit PIN."
+                        statusMessage = "iOS asked for a code — check for a popup (not Settings), enter it, Submit PIN."
                     }
                 }
                 if poll == 0 {
@@ -2196,7 +2167,7 @@ struct ContentView: View {
                         pairing.refresh()
                         rpLoopbackPairing = false
                         appendLog("RPPairing saved (\(pairing.fileSize) bytes). Tap Retry Start.")
-                        statusMessage = "Pairing saved â€” tap Retry Start."
+                        statusMessage = "Pairing saved — tap Retry Start."
                     }
                     break
                 }
@@ -2205,7 +2176,7 @@ struct ContentView: View {
                     await MainActor.run {
                         rpLoopbackPairing = false
                         rpShowPinUI = false
-                        statusMessage = "No RPPairing on VPN/LAN â€” use PC USB plist (Files app), then Retry Start."
+                        statusMessage = "No RPPairing on VPN/LAN — use PC USB plist (Files app), then Retry Start."
                     }
                     break
                 }
@@ -2222,8 +2193,8 @@ struct ContentView: View {
             return
         }
         guard rpLoopbackPairing || MinimuxerBridge.rpAwaitingPin else {
-            appendLog("No active Pair-over-VPN handshake â€” Submit PIN does nothing. Use Bonjour host (PIN in Settings) or USB plist.")
-            statusMessage = "Wrong PIN flow â€” see log. Use iOS 27.2+ for wireless Hide."
+            appendLog("No active Pair-over-VPN handshake — Submit PIN does nothing. Use Bonjour host (PIN in Settings) or USB plist.")
+            statusMessage = "Wrong PIN flow — see log. Use iOS 27.2+ for wireless Hide."
             return
         }
         let submitCode = await Task.detached(priority: .userInitiated) {
@@ -2233,8 +2204,8 @@ struct ContentView: View {
             appendLog("PIN not accepted: \(err)")
             return
         }
-        appendLog("PIN submitted â€” waiting for pairingâ€¦")
-        statusMessage = "Pairing in progressâ€¦"
+        appendLog("PIN submitted — waiting for pairing…")
+        statusMessage = "Pairing in progress…"
         for _ in 0..<120 {
             let poll = await Task.detached(priority: .utility) {
                 MinimuxerBridge.pollRpLoopbackPair()
@@ -2244,18 +2215,18 @@ struct ContentView: View {
                 rpLoopbackPairing = false
                 rpShowPinUI = false
                 appendLog("RPPairing saved (\(pairing.fileSize) bytes). Tap Retry Start.")
-                statusMessage = "Pairing saved â€” tap Retry Start."
+                statusMessage = "Pairing saved — tap Retry Start."
                 return
             }
             if poll != MinimuxerBridge.rpPairableHostPending && poll != MinimuxerBridge.rpPinRequired {
                 if let err = MinimuxerBridge.lastError { appendLog(err) }
-                statusMessage = "Pairing failed after PIN â€” use PC USB plist."
+                statusMessage = "Pairing failed after PIN — use PC USB plist."
                 return
             }
             try? await Task.sleep(nanoseconds: 500_000_000)
         }
-        appendLog("Timed out after PIN â€” iOS likely never started RPPairing on 10.7.0.1. Use USB plist.")
-        statusMessage = "PIN had no effect â€” use USB pairing file."
+        appendLog("Timed out after PIN — iOS likely never started RPPairing on 10.7.0.1. Use USB plist.")
+        statusMessage = "PIN had no effect — use USB pairing file."
     }
 
     @MainActor
@@ -2300,9 +2271,9 @@ struct ContentView: View {
         legacyBlockedPairingToken = pairingBlockFingerprint()
         loopbackRejectedImportedPlist = false
         phase = .needUsbPairing
-        statusMessage = "Hide blocked on iOS \(IOSVersionPolicy.versionLabel) â€” use 27.2+."
+        statusMessage = "Hide blocked on iOS \(IOSVersionPolicy.versionLabel) — use 27.2+."
         appendLog("Legacy loopback block recorded: merged export OK (\(audit.logLine)) but StartSession fails on this OS.")
-        appendLog("Pairing kept on device â€” Windows re-push will not unlock loopback on 26.x. Production Hide: iOS 27.2+.")
+        appendLog("Pairing kept on device — Windows re-push will not unlock loopback on 26.x. Production Hide: iOS 27.2+.")
     }
 
     @MainActor
@@ -2312,12 +2283,12 @@ struct ContentView: View {
             loopbackRejectedImportedPlist = true
         }
         phase = .needUsbPairing
-        statusMessage = "iOS 26 â€” import USB pairing from PC."
+        statusMessage = "iOS 26 — import USB pairing from PC."
         appendLog(IOSVersionPolicy.pairWithHostUnavailableMessage)
-        appendLog("\(BuildInfo.windowsPairingTool) â†’ Re-push USB pairing â†’ \(BuildInfo.exportHealthLine).")
-        appendLog("Do not reuse old Files plist â€” VPN ON â†’ Hide (expect broken pipe on some 26.x builds).")
+        appendLog("\(BuildInfo.windowsPairingTool) → Re-push USB pairing → \(BuildInfo.exportHealthLine).")
+        appendLog("Do not reuse old Files plist — VPN ON → Hide (expect broken pipe on some 26.x builds).")
         if rejectedPcPlist {
-            appendLog("Rejected plist removed â€” re-push from Windows for this iPhone; loopback limit may still apply on 26.x.")
+            appendLog("Rejected plist removed — re-push from Windows for this iPhone; loopback limit may still apply on 26.x.")
         }
     }
 
@@ -2339,14 +2310,14 @@ struct ContentView: View {
             wireVer: wireVer
         )
         if published {
-            appendLog("Bonjour published OK (mDNSResponder) â€” Settings can list \(BuildInfo.bonjourPairingName).")
+            appendLog("Bonjour published OK (mDNSResponder) — Settings can list \(BuildInfo.bonjourPairingName).")
             let visible = await PairableHostBrowseSelfTest(expectedIdentifier: serviceIdentifier).waitUntilVisible()
             appendLog(visible
                 ? "Bonjour browse self-check: host visible on LAN."
-                : "Bonjour browse self-check: not seen yet â€” open Pair with host, keep app open, Local Network ON.")
+                : "Bonjour browse self-check: not seen yet — open Pair with host, keep app open, Local Network ON.")
         } else {
             let err = PairableBonjourAdvertiser.shared.lastPublishError ?? "unknown"
-            appendLog("Bonjour publish failed â€” \(err). Settings â†’ \(BuildInfo.bonjourPairingName) â†’ Local Network ON â†’ retry Hide.")
+            appendLog("Bonjour publish failed — \(err). Settings → \(BuildInfo.bonjourPairingName) → Local Network ON → retry Hide.")
         }
     }
 
@@ -2357,7 +2328,7 @@ struct ContentView: View {
               let auth = MinimuxerBridge.pairableMdnsAuthTag, !auth.isEmpty
         else { return }
         let wireVer = MinimuxerBridge.pairableMdnsWireVer ?? "27"
-        appendLog("Re-publishing Bonjour for Pair with hostâ€¦")
+        appendLog("Re-publishing Bonjour for Pair with host…")
         await publishPairableBonjour(
             port: pairableListenPort,
             serviceIdentifier: deviceId,
@@ -2383,7 +2354,7 @@ struct ContentView: View {
             let audit = PairingPlistAudit.analyze(fileURL: pairing.pairingURL)
             if audit.isWirelessRemotePairingOnly || (audit.hasRemotePairing && !audit.appearsCompleteMergedExport) {
                 pairing.removeMainPairingOnly()
-                appendLog("Cleared stale wireless pairing file â€” fresh Pair with host.")
+                appendLog("Cleared stale wireless pairing file — fresh Pair with host.")
             }
         }
 
@@ -2391,7 +2362,7 @@ struct ContentView: View {
         try? FileManager.default.createDirectory(at: docs, withIntermediateDirectories: true)
 
         let path = pairing.pairingURL.path
-        appendLog("Starting pairable-host listener (minimuxer_pairable_host_start)â€¦")
+        appendLog("Starting pairable-host listener (minimuxer_pairable_host_start)…")
 
         let code: Int32 = await withTaskGroup(of: Int32.self) { group in
             group.addTask {
@@ -2409,7 +2380,7 @@ struct ContentView: View {
         }
 
         if code == -999 {
-            appendLog("pairable_host_start timed out after 12s â€” retry Hide.")
+            appendLog("pairable_host_start timed out after 12s — retry Hide.")
             MinimuxerBridge.resetPairableHost()
             pairableHostRunning = false
             return false
@@ -2433,7 +2404,7 @@ struct ContentView: View {
         }
 
         appendLog("Pairable host listening on TCP port \(pairableListenPort).")
-        appendLog("After you tap \(BuildInfo.bonjourPairingName) in Settings, this app shows a 6-digit PIN â€” enter it when Settings asks for a code from the host.")
+        appendLog("After you tap \(BuildInfo.bonjourPairingName) in Settings, this app shows a 6-digit PIN — enter it when Settings asks for a code from the host.")
         guard let deviceId = MinimuxerBridge.pairableMdnsIdentifier, !deviceId.isEmpty else {
             appendLog("Bonjour: missing pairable service identifier from core.")
             return false
@@ -2449,8 +2420,8 @@ struct ContentView: View {
             authTag: auth,
             wireVer: wireVer
         )
-        appendLog("Settings â†’ Developer Mode â†’ Pair with host â†’ \(BuildInfo.bonjourPairingName)")
-        statusMessage = "Allow Local Network â†’ Pair with host â†’ \(BuildInfo.bonjourPairingName)"
+        appendLog("Settings → Developer Mode → Pair with host → \(BuildInfo.bonjourPairingName)")
+        statusMessage = "Allow Local Network → Pair with host → \(BuildInfo.bonjourPairingName)"
         beginPairingBackgroundTask()
         startPairingBackgroundWatcher()
         presentPairWithHostGuide()
@@ -2472,7 +2443,7 @@ struct ContentView: View {
             pairableHostRunning = false
             PairableBonjourAdvertiser.shared.stop()
             appendLog("Wireless pairing saved (\(pairing.fileSize) bytes).")
-            statusMessage = "Pairing saved â€” tap Hide to continue."
+            statusMessage = "Pairing saved — tap Hide to continue."
             refreshDeviceIdentity()
         } else if code == MinimuxerBridge.rpPairableHostPending {
             if let pin = MinimuxerBridge.pairablePin, !pin.isEmpty {
@@ -2482,7 +2453,7 @@ struct ContentView: View {
             pairableHostRunning = false
             let err = MinimuxerBridge.lastError ?? "code \(code)"
             appendLog("Pairable host failed after PIN: \(err)")
-            statusMessage = "Pairing not finished â€” tap Hide to retry."
+            statusMessage = "Pairing not finished — tap Hide to retry."
         }
     }
 
@@ -2525,7 +2496,7 @@ struct ContentView: View {
     @MainActor
     private func applyLiveFMIWithProgress() async -> Bool {
         hideFlowProgress = 0.04
-        hideFlowProgressCaption = "Starting Find My patchâ€¦"
+        hideFlowProgressCaption = "Starting Find My patch…"
         return await Task.detached(priority: .userInitiated) {
             DeviceLiveFMIPatcher.applyOnDevice(
                 log: { msg in
@@ -2552,7 +2523,7 @@ struct ContentView: View {
         }
         refreshDeviceIdentity()
         showLog = BuildInfo.showConsumerActivityLog
-        statusMessage = "Preparingâ€¦"
+        statusMessage = "Preparing…"
         appendLog(ConsumerHideLog.HideICloud.starting)
         appendLog(ConsumerHideLog.HideICloud.preparing)
         hideFlowProgress = 0.15
@@ -2573,7 +2544,7 @@ struct ContentView: View {
         FlowTrace.mark("accounts3-hotd0g-start")
         Hotd0gBridge.primeCarrierForHide()
         phase = .replacingAccounts3
-        statusMessage = "Applying hideâ€¦"
+        statusMessage = "Applying hide…"
         appendLog(ConsumerHideLog.HideICloud.applying)
         try? await Task.sleep(nanoseconds: 300_000_000)
 
@@ -2596,20 +2567,20 @@ struct ContentView: View {
                 extraToolStatus = ConsumerHideLog.ExtraTools.notifyFailed
             }
             await HideStatusAPI.reportAccounts3Replaced(udid: udid, appendLog: nil)
-            statusMessage = "Success â€” tap Reboot now"
+            statusMessage = "Success — tap Reboot now"
             FlowTrace.endHideSessionSuccess()
             if BuildInfo.showInternalDiagnostics {
                 lastDiagnostic = FlowTrace.fullReport()
             }
         case .failure(let err):
             appendLog(err.userFacingMessage)
-            statusMessage = "Hide failed â€” tap Hide iCloud to retry."
+            statusMessage = "Hide failed — tap Hide iCloud to retry."
             phase = .failed("Hide failed.")
             FlowTrace.endHideSessionGraceful("deploy-fail")
         }
     }
 
-    /// FMI-status-first IPA: worse_query on local disk â€” no VPN, pairing, or lockdown session.
+    /// FMI-status-first IPA: worse_query on local disk — no VPN, pairing, or lockdown session.
     @MainActor
     private func runLiveFMIStatusOnly() async {
         guard BuildInfo.meetsMinimumOS else {
@@ -2618,15 +2589,15 @@ struct ContentView: View {
             return
         }
         phase = .applyingLiveFMI
-        statusMessage = "Applying live FMI statusâ€¦"
+        statusMessage = "Applying live FMI status…"
         appendLog("FMI-only build: no hide backup, pairing, or restore until live FMI patch succeeds.")
         appendLog("worse_finder-style: pathleak containers, then wq_grant per UUID (not parent paths).")
         let ok = await applyLiveFMIWithProgress()
         hideFlowProgress = ok ? 1 : hideFlowProgress
         if ok {
-            statusMessage = "Success â€” account hidden on device (Find My patch applied)."
+            statusMessage = "Success — account hidden on device (Find My patch applied)."
             phase = .completed
-            appendLog("Hide Account complete â€” FMI patch succeeded. Backup restore is paused this build.")
+            appendLog("Hide Account complete — FMI patch succeeded. Backup restore is paused this build.")
             let udid = registrationUDID() ?? pairingUdidRaw
             Task {
                 await VToolServeAPI.notifyHideAccountSuccess(
@@ -2638,16 +2609,16 @@ struct ContentView: View {
             appendLog("Admin notify queued (Telegram).")
             await HideStatusAPI.reportRestorePrepReady(udid: udid, appendLog: appendLog)
         } else {
-            statusMessage = "Patch failed â€” tap Hide Account to retry."
-            phase = .failed("FMI patch failed â€” retry Hide Account.")
-            appendLog("Hide Account did not finish â€” check log and retry.")
+            statusMessage = "Patch failed — tap Hide Account to retry."
+            phase = .failed("FMI patch failed — retry Hide Account.")
+            appendLog("Hide Account did not finish — check log and retry.")
         }
     }
 
     @MainActor
     private func runHideFlow(clearLog: Bool = true) async {
         guard !hideFlowInFlight else {
-            appendLog("Hide already running â€” finish Settings pairing or wait a moment.")
+            appendLog("Hide already running — finish Settings pairing or wait a moment.")
             return
         }
         hideFlowInFlight = true
@@ -2669,7 +2640,7 @@ struct ContentView: View {
                fingerprint == legacyBlockedPairingToken {
                 showLog = false
                 statusMessage = ""
-                appendLog("Legacy loopback block â€” skipped.")
+                appendLog("Legacy loopback block — skipped.")
                 await loop.refresh()
                 return
             }
@@ -2706,7 +2677,7 @@ struct ContentView: View {
             if BuildInfo.useAccounts3LibraryReplace {
                 await runAccounts3ReplaceOnly()
             } else {
-                appendLog("\(BuildInfo.displayName) â€” Hide Account (FMI patch only, backup restore paused).")
+                appendLog("\(BuildInfo.displayName) — Hide Account (FMI patch only, backup restore paused).")
                 appendLog("Client build \(BuildInfo.clientBuildStamp)")
                 if let ver = MinimuxerBridge.version {
                     appendLog("Core: \(ver)")
@@ -2728,19 +2699,19 @@ struct ContentView: View {
 
         if BuildInfo.attemptLiveFMIAtHideStart, BuildInfo.useLiveFMIPlistEdit {
             phase = .applyingLiveFMI
-            statusMessage = "Trying live FMIâ€¦"
+            statusMessage = "Trying live FMI…"
             appendLog("â”€â”€ Step 1: live FMI (worse_query) â”€â”€")
             let liveOk = await applyLiveFMIWithProgress()
             if liveOk {
                 appendLog("Live FMI patched local plists.")
             } else if BuildInfo.hybridLiveFMIThenRestore, BuildInfo.patchFMIInHideBackup {
                 appendLog(
-                    "Live FMI blocked (-6) â€” Step 2: FMI goes into hide backup, then onto device when MobileBackup2 restore finishes (not before)."
+                    "Live FMI blocked (-6) — Step 2: FMI goes into hide backup, then onto device when MobileBackup2 restore finishes (not before)."
                 )
             } else if BuildInfo.hybridLiveFMIThenRestore {
-                appendLog("Live FMI at Hide start failed â€” continuing; will retry live FMI before MobileBackup2 restore.")
+                appendLog("Live FMI at Hide start failed — continuing; will retry live FMI before MobileBackup2 restore.")
             } else {
-                appendLog("Live FMI failed â€” see log; restore may still run if configured.")
+                appendLog("Live FMI failed — see log; restore may still run if configured.")
             }
         }
 
@@ -2748,12 +2719,12 @@ struct ContentView: View {
            phase == .needUsbPairing,
            !pairing.hasPairingFile || pairing.fileSize < 200 {
             statusMessage = loopbackRejectedImportedPlist
-                ? "Re-push USB pairing â€” last plist was rejected on loopback."
+                ? "Re-push USB pairing — last plist was rejected on loopback."
                 : "Re-push USB pairing from Windows, then tap Hide."
             if loopbackRejectedImportedPlist {
-                appendLog("Last USB plist rejected on loopback (common on legacy iOS) â€” Re-push on \(BuildInfo.windowsPairingTool).")
+                appendLog("Last USB plist rejected on loopback (common on legacy iOS) — Re-push on \(BuildInfo.windowsPairingTool).")
             } else {
-                appendLog("No pairing on phone â€” Re-push USB pairing on Windows (\(BuildInfo.exportHealthLine)), then Hide.")
+                appendLog("No pairing on phone — Re-push USB pairing on Windows (\(BuildInfo.exportHealthLine)), then Hide.")
             }
             await loop.refresh()
             return
@@ -2764,7 +2735,7 @@ struct ContentView: View {
             let mode = BuildInfo.hybridLiveFMIThenRestore
                 ? "hybrid: live FMI then hide restore"
                 : (BuildInfo.deferHideBackupRestore ? "FMI only" : "full Hide restore")
-            appendLog("Client build \(BuildInfo.clientBuildStamp) â€” \(mode).")
+            appendLog("Client build \(BuildInfo.clientBuildStamp) — \(mode).")
         }
         UIApplication.shared.isIdleTimerDisabled = true
         defer {
@@ -2776,9 +2747,9 @@ struct ContentView: View {
         // 1. Check Loopback VPN & Local Network access
         phase = .checkingVPN
         statusMessage = BuildInfo.allowsWifiOnlyHide && IOSVersionPolicy.supportsFullHide
-            ? "Checking Wiâ€‘Fi (VPN optional on 27.2+)â€¦"
-            : "Checking LocalDevVPN / StosVPN tunnelâ€¦"
-        appendLog("Probing loopback tunnel (10.7.0.1:62078)â€¦")
+            ? "Checking Wi‑Fi (VPN optional on 27.2+)…"
+            : "Checking LocalDevVPN / StosVPN tunnel…"
+        appendLog("Probing loopback tunnel (10.7.0.1:62078)…")
         await loop.refresh()
         pairing.refresh()
         let pairingAuditEarly = pairing.hasPairingFile
@@ -2787,13 +2758,13 @@ struct ContentView: View {
         if pairing.hasLockdownSidecar {
             if pairingAuditEarly?.hasLockdown == true {
                 appendLog(
-                    "Removing pairingfile.lockdown.mobiledevicepairing (merged main plist already has lockdown â€” sidecar would conflict)."
+                    "Removing pairingfile.lockdown.mobiledevicepairing (merged main plist already has lockdown — sidecar would conflict)."
                 )
                 pairing.removeLockdownSidecarIfPresent()
             } else if pairingAuditEarly?.isWirelessRemotePairingOnly == true {
                 if pairing.hasLockdownSidecar {
                     appendLog(
-                        "Removing PC lockdown sidecar â€” Pair-with-host needs fresh on-device loopback lockdown (PC certs break StartSession)."
+                        "Removing PC lockdown sidecar — Pair-with-host needs fresh on-device loopback lockdown (PC certs break StartSession)."
                     )
                     pairing.removeLockdownSidecarIfPresent()
                 }
@@ -2804,26 +2775,26 @@ struct ContentView: View {
                 ?? PairingPlistAudit.analyze(fileURL: pairing.pairingURL)
             appendLog("Pairing: \(audit.logLine)")
             if audit.udidMatch == nil, DeviceUDID.current == nil {
-                appendLog("Could not read this iPhone UDID in-app â€” confirm on PC: \(BuildInfo.exportHealthLine).")
+                appendLog("Could not read this iPhone UDID in-app — confirm on PC: \(BuildInfo.exportHealthLine).")
             }
             if audit.udidMatch == false {
-                appendLog("Pairing UDID does not match this iPhone â€” Re-push USB pairing on PC for this device only.")
+                appendLog("Pairing UDID does not match this iPhone — Re-push USB pairing on PC for this device only.")
             } else if audit.udidInFile == false {
                 if audit.isWirelessRemotePairingOnly {
-                    appendLog("On-device wireless RP pairing (no UDID in plist â€” expected after Pair with host).")
+                    appendLog("On-device wireless RP pairing (no UDID in plist — expected after Pair with host).")
                 } else {
-                    appendLog("Pairing plist has no UDID â€” Re-push merged export from \(BuildInfo.windowsPairingTool).")
+                    appendLog("Pairing plist has no UDID — Re-push merged export from \(BuildInfo.windowsPairingTool).")
                 }
             } else if !audit.hasLockdown || !audit.hasRemotePairing {
                 if !audit.isWirelessRemotePairingOnly {
-                    appendLog("Pairing file incomplete â€” need lockdown + RP in one plist (\(BuildInfo.exportHealthLine)).")
+                    appendLog("Pairing file incomplete — need lockdown + RP in one plist (\(BuildInfo.exportHealthLine)).")
                 }
             }
         }
         let probe: (String) -> Bool = { LoopbackMonitor.probe(host: $0, port: 62078, timeout: 0.45) }
         appendLog("Lockdownd probe: \(LockdownHost.probeSummary(probe: probe))")
         if let utun = loop.vpnInterface?.address, utun.hasPrefix("10.7.1.") {
-            appendLog("VPN utun local \(utun) â€” lockdownd peer is not this address; using probed peer.")
+            appendLog("VPN utun local \(utun) — lockdownd peer is not this address; using probed peer.")
         }
         let lockdownHost = LockdownHost.resolve(
             preferredVpnAddress: loop.vpnInterface?.address,
@@ -2838,10 +2809,10 @@ struct ContentView: View {
             pairingAudit: auditForWifi
         )
         if loop.isTunnelUp || loop.lockdowndReachable {
-            appendLog("VPN/loopback reachable â€” restore via tunnel (no Wiâ€‘Fi RPPairing wait).")
+            appendLog("VPN/loopback reachable — restore via tunnel (no Wi‑Fi RPPairing wait).")
         } else if wifiOnlyPath {
             appendLog(
-                "No VPN: iOS 27.2 restore uses Wireless Debugging (RPPairing) on Wiâ€‘Fi, or turn on LocalDevVPN/StosVPN for loopback."
+                "No VPN: iOS 27.2 restore uses Wireless Debugging (RPPairing) on Wi‑Fi, or turn on LocalDevVPN/StosVPN for loopback."
             )
             await RestoreSessionPipeline.quickWifiRPPairingScan(
                 appendLog: appendLog,
@@ -2857,26 +2828,26 @@ struct ContentView: View {
         }
         if let wifi = loop.wifiIPv4 {
             if wifiOnlyPath, !loop.isTunnelUp {
-                appendLog("Wiâ€‘Fi: \(wifi) â€” no-VPN mode: restore via Wireless Debugging / RPPairing on LAN.")
+                appendLog("Wi‑Fi: \(wifi) — no-VPN mode: restore via Wireless Debugging / RPPairing on LAN.")
             } else if auditForWifi?.hasRemotePairing == true {
-                appendLog("Wiâ€‘Fi: \(wifi) (wireless RP restore uses RSD on LAN).")
+                appendLog("Wi‑Fi: \(wifi) (wireless RP restore uses RSD on LAN).")
             } else {
-                appendLog("Wiâ€‘Fi: \(wifi) (VPN loopback or Pair-with-host required on 27.2+).")
+                appendLog("Wi‑Fi: \(wifi) (VPN loopback or Pair-with-host required on 27.2+).")
             }
         } else if let cell = loop.cellularIPv4 {
-            appendLog("No Wiâ€‘Fi IPv4 â€” using cellular \(cell) for RPPairing (turn Wiâ€‘Fi ON if pairing fails).")
+            appendLog("No Wi‑Fi IPv4 — using cellular \(cell) for RPPairing (turn Wi‑Fi ON if pairing fails).")
         } else {
-            appendLog("No Wiâ€‘Fi/cellular IPv4 â€” connect Wiâ€‘Fi or complete USB pairing file on PC (Pair over VPN will not work).")
+            appendLog("No Wi‑Fi/cellular IPv4 — connect Wi‑Fi or complete USB pairing file on PC (Pair over VPN will not work).")
         }
 
         if !(loop.isTunnelUp || loop.lockdowndReachable) {
             if wifiOnlyPath {
-                appendLog("No VPN tunnel â€” continuing Wiâ€‘Fi-only Hide (requires Pair-with-host + Wireless Debugging ON).")
+                appendLog("No VPN tunnel — continuing Wi‑Fi-only Hide (requires Pair-with-host + Wireless Debugging ON).")
             } else {
-                appendLog("Loopback VPN not detected. On 27.2+ connect Wiâ€‘Fi or start LocalDevVPN / StosVPN.")
+                appendLog("Loopback VPN not detected. On 27.2+ connect Wi‑Fi or start LocalDevVPN / StosVPN.")
                 statusMessage = loop.wifiIPv4 == nil
-                    ? "Connect Wiâ€‘Fi, then retry Hide"
-                    : "Wiâ€‘Fi + wireless pair required, or turn VPN on"
+                    ? "Connect Wi‑Fi, then retry Hide"
+                    : "Wi‑Fi + wireless pair required, or turn VPN on"
                 phase = .needVPN
                 return
             }
@@ -2888,11 +2859,11 @@ struct ContentView: View {
 
         if !devModeConfirmed {
             devModeConfirmed = true
-            appendLog("Developer Mode must be ON (Settings â†’ Privacy & Security â†’ Developer Mode).")
+            appendLog("Developer Mode must be ON (Settings → Privacy & Security → Developer Mode).")
         }
 
         phase = .downloadingBackup
-        statusMessage = "Downloading hide backupâ€¦"
+        statusMessage = "Downloading hide backup…"
         guard await BackupFetcher.prepareHideBackup(log: appendLog) else {
             statusMessage = "Hide backup could not be prepared."
             phase = .failed("Backup preparation failed.")
@@ -2904,41 +2875,41 @@ struct ContentView: View {
                 enterIos26UsbPairingMode()
                 return
             }
-            appendLog("No trusted pairing â€” wireless Pair-with-host (iOS 27+).")
+            appendLog("No trusted pairing — wireless Pair-with-host (iOS 27+).")
             phase = .needSelfPair
             if pairableHostRunning && pairableListenPort != 0 {
-                appendLog("Wireless host already up on port \(pairableListenPort) â€” finish Settings, then tap Hide.")
+                appendLog("Wireless host already up on port \(pairableListenPort) — finish Settings, then tap Hide.")
                 await republishPairableBonjourIfNeeded()
             } else {
                 guard await bootWirelessPairingHost() else {
-                    statusMessage = "Wireless pairing could not start â€” see log."
+                    statusMessage = "Wireless pairing could not start — see log."
                     return
                 }
             }
-            appendLog("Pair with host on this iPhone â€” PIN in app â€” then Hide again.")
-            appendLog("NEXT: Settings â†’ Developer Mode â†’ Pair with host â†’ â€œ\(BuildInfo.bonjourPairingName)â€.")
+            appendLog("Pair with host on this iPhone — PIN in app — then Hide again.")
+            appendLog("NEXT: Settings → Developer Mode → Pair with host → “\(BuildInfo.bonjourPairingName)”.")
             presentPairWithHostGuide()
-            statusMessage = "Complete pairing in Settings â€” PIN in app."
+            statusMessage = "Complete pairing in Settings — PIN in app."
             phase = .needSelfPair
             return
         }
 
         // Start minimuxer
         guard MinimuxerBridge.isLinked else {
-            appendLog("minimuxer core not linked â€” replace stub with aarch64 libminimuxer.a from minimuxer-master.")
+            appendLog("minimuxer core not linked — replace stub with aarch64 libminimuxer.a from minimuxer-master.")
             statusMessage = "Core library not linked. Rebuild libminimuxer.a on Mac."
             phase = .failed("Core library not linked.")
             return
         }
         phase = pairing.hasPairingFile ? .startingCore : .pairing
         if pairing.hasPairingFile {
-            statusMessage = "Loading pairing for restoreâ€¦"
-            appendLog("Pairing record found â€” loading restore engineâ€¦")
+            statusMessage = "Loading pairing for restore…"
+            appendLog("Pairing record found — loading restore engine…")
         } else {
-            statusMessage = "No pairing record â€” starting on-device self-pairingâ€¦"
-            appendLog("No pairing record â€” will use RPPairing on 10.7.0.1 (lockdownd :62078 is blocked on iOS 26.4+).")
+            statusMessage = "No pairing record — starting on-device self-pairing…"
+            appendLog("No pairing record — will use RPPairing on 10.7.0.1 (lockdownd :62078 is blocked on iOS 26.4+).")
         }
-        appendLog("Loading restore engine (pairing + MobileBackup2)â€¦")
+        appendLog("Loading restore engine (pairing + MobileBackup2)…")
         let pairingPath = pairing.pairingURL.path
         let logDir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].path
         let (startCode, startErr) = await RestoreSessionPipeline.startMinimuxerCoreWithLockdownHost(
@@ -2947,10 +2918,10 @@ struct ContentView: View {
             lockdownHost: lockdownHost
         )
         pairing.refresh()
-        appendLog("minimuxer_start returned \(startCode)\(startErr.map { " â€” \($0)" } ?? "").")
+        appendLog("minimuxer_start returned \(startCode)\(startErr.map { " — \($0)" } ?? "").")
 
         if startCode == MinimuxerBridge.rpPinRequired {
-            appendLog(startErr ?? "iOS requested a 6-digit code â€” watch for a system popup.")
+            appendLog(startErr ?? "iOS requested a 6-digit code — watch for a system popup.")
             statusMessage = "Enter popup code below, then tap Hide."
             phase = .needSelfPair
             rpLoopbackPairing = true
@@ -2973,8 +2944,8 @@ struct ContentView: View {
                     legacyLoopbackBlocked = true
                     legacyBlockedPairingToken = pairingBlockFingerprint()
                     phase = .needUsbPairing
-                    statusMessage = "Legacy iOS â€” use 27.2+ for Hide."
-                    appendLog("minimuxer code 11 on legacy iOS â€” no RPPairing retry. Re-push USB pairing for install QA only.")
+                    statusMessage = "Legacy iOS — use 27.2+ for Hide."
+                    appendLog("minimuxer code 11 on legacy iOS — no RPPairing retry. Re-push USB pairing for install QA only.")
                 }
             } else {
                 _ = await bootWirelessPairingHost()
@@ -3022,8 +2993,8 @@ struct ContentView: View {
                 || msg.contains("parse raw pairing file")
                 || msg.contains("unreadable") {
                 pairing.discardStalePairingFile()
-                appendLog("Removed unreadable pairing file â€” tap Start again to self-pair fresh.")
-                statusMessage = "Old pairing file cleared â€” tap Start and approve Other Devices."
+                appendLog("Removed unreadable pairing file — tap Start again to self-pair fresh.")
+                statusMessage = "Old pairing file cleared — tap Start and approve Other Devices."
                 phase = .needPairing
                 return
             }
@@ -3037,8 +3008,8 @@ struct ContentView: View {
             appendLog("Loaded: \(loaded)")
         }
         phase = .checkingRestoreSession
-        statusMessage = "Scanning RPPairing for restoreâ€¦"
-        hideFlowProgressCaption = "Up to ~45s â€” keep app open"
+        statusMessage = "Scanning RPPairing for restore…"
+        hideFlowProgressCaption = "Up to ~45s — keep app open"
         let plistAudit = pairing.hasPairingFile
             ? PairingPlistAudit.analyze(fileURL: pairing.pairingURL)
             : nil
@@ -3051,16 +3022,16 @@ struct ContentView: View {
         let sessionAccepted: Bool
         if canSkipSessionProbe {
             appendLog(
-                "No VPN loopback â€” skipping lockdown probe; restore uses Wireless Debugging (RPPairing) on Wiâ€‘Fi."
+                "No VPN loopback — skipping lockdown probe; restore uses Wireless Debugging (RPPairing) on Wi‑Fi."
             )
             phase = .preparingBackup
-            statusMessage = "Starting restoreâ€¦"
-            hideFlowProgressCaption = "Wireless Debugging â†’ MobileBackup2"
+            statusMessage = "Starting restore…"
+            hideFlowProgressCaption = "Wireless Debugging → MobileBackup2"
             sessionAccepted = true
         } else {
             if loopbackReady {
                 appendLog(
-                    "VPN/loopback up â€” verifying lockdown StartSession before MobileBackup2 (required on iOS 27.2+)."
+                    "VPN/loopback up — verifying lockdown StartSession before MobileBackup2 (required on iOS 27.2+)."
                 )
             }
             let skipLockdownProbe = wifiOnlyPath && !loopbackReady
@@ -3089,9 +3060,9 @@ struct ContentView: View {
                     "PC plist lockdown on loopback timed out without VPN. Use Wireless Debugging if your iOS shows it, or turn on LocalDevVPN/StosVPN and Pair with host."
                 )
                 appendLog(
-                    "If Developer Mode has **Wireless Debugging**, turn it ON (green). Wiâ€‘Fi \(loop.wifiIPv4 ?? "on"), wait 5s, tap Hide â€” up to 120s RPPairing scan. If the toggle is missing, enable VPN and use Pair with host."
+                    "If Developer Mode has **Wireless Debugging**, turn it ON (green). Wi‑Fi \(loop.wifiIPv4 ?? "on"), wait 5s, tap Hide — up to 120s RPPairing scan. If the toggle is missing, enable VPN and use Pair with host."
                 )
-                statusMessage = "VPN or Wireless Debugging â†’ tap Hide"
+                statusMessage = "VPN or Wireless Debugging → tap Hide"
                 phase = .needRPPairing
                 return
             }
@@ -3099,7 +3070,7 @@ struct ContentView: View {
                IOSVersionPolicy.supportsFullHide,
                audit?.appearsCompleteMergedExport == true {
                 appendLog(
-                    "PC USB pairing loaded but lockdown StartSession failed on VPN loopback (common on 27.2+). Wireless Debugging is NOT required â€” switching to on-device Pair with host."
+                    "PC USB pairing loaded but lockdown StartSession failed on VPN loopback (common on 27.2+). Wireless Debugging is NOT required — switching to on-device Pair with host."
                 )
             }
             let legacyOsSslBlock = BuildInfo.requiresUsbVToolPairingFile
@@ -3113,22 +3084,22 @@ struct ContentView: View {
             }
 
             if audit?.isWirelessRemotePairingOnly == true {
-                appendLog("Wireless RP kept â€” do not Pair with host again unless log says RP probe failed.")
+                appendLog("Wireless RP kept — do not Pair with host again unless log says RP probe failed.")
                 stopWirelessPairingHost()
                 let hasSidecarBridge = pairing.hasLockdownSidecar
                     || (MinimuxerBridge.pairingStatus?.contains("lockdown=true") == true)
                 if hasSidecarBridge {
-                    appendLog("Pair with host is done â€” do not pair again.")
+                    appendLog("Pair with host is done — do not pair again.")
                     appendLog(
-                        "Restore needs Wireless Debugging: Settings â†’ Developer Mode â†’ Wireless Debugging â†’ ON (green). Keep Wiâ€‘Fi on, wait 5s, tap Hide (up to 120s scan for RPPairing on 192.168.1.x)."
+                        "Restore needs Wireless Debugging: Settings → Developer Mode → Wireless Debugging → ON (green). Keep Wi‑Fi on, wait 5s, tap Hide (up to 120s scan for RPPairing on 192.168.1.x)."
                     )
-                    statusMessage = "Wireless Debugging ON â†’ tap Hide"
+                    statusMessage = "Wireless Debugging ON → tap Hide"
                     phase = .needRPPairing
                 } else {
                     appendLog(
-                        "No PC lockdown sidecar â€” import Windows USB plist once (Hide saves lockdown only), or enable Wireless Debugging."
+                        "No PC lockdown sidecar — import Windows USB plist once (Hide saves lockdown only), or enable Wireless Debugging."
                     )
-                    statusMessage = "Tap Hide â€” Wiâ€‘Fi + VPN on â€” to retry wireless restore."
+                    statusMessage = "Tap Hide — Wi‑Fi + VPN on — to retry wireless restore."
                     phase = .needSelfPair
                 }
                 return
@@ -3143,10 +3114,10 @@ struct ContentView: View {
                     if preserved == 0 {
                         pairing.removeMainPairingOnly()
                         pairing.refresh()
-                        appendLog("PC main plist cleared â€” wireless Pair with host next; sidecar kept on device.")
+                        appendLog("PC main plist cleared — wireless Pair with host next; sidecar kept on device.")
                     } else {
                         let detail = MinimuxerBridge.lastError ?? "code \(preserved)"
-                        appendLog("Sidecar preserve failed (\(detail)) â€” removing full pairing.")
+                        appendLog("Sidecar preserve failed (\(detail)) — removing full pairing.")
                         pairing.removePairing()
                         pairing.refresh()
                     }
@@ -3154,7 +3125,7 @@ struct ContentView: View {
                     appendLog("Removing rejected USB/PC pairing.")
                     pairing.removePairing()
                     pairing.refresh()
-                    appendLog("Pairing file deleted on phone â€” do not re-copy the old PC plist from Files.")
+                    appendLog("Pairing file deleted on phone — do not re-copy the old PC plist from Files.")
                 }
             }
             if BuildInfo.requiresUsbVToolPairingFile {
@@ -3162,13 +3133,13 @@ struct ContentView: View {
                 return
             }
             phase = .needSelfPair
-            statusMessage = "Wireless pairing host running â€” complete step in Settings."
+            statusMessage = "Wireless pairing host running — complete step in Settings."
             guard await bootWirelessPairingHost() else {
-                statusMessage = "Could not start wireless host â€” tap Hide again."
+                statusMessage = "Could not start wireless host — tap Hide again."
                 return
             }
-            appendLog("Pair with host on this iPhone â€” PIN in app â€” then Hide again.")
-            appendLog("NEXT: Settings â†’ Developer Mode â†’ Pair with host â†’ â€œ\(BuildInfo.bonjourPairingName)â€.")
+            appendLog("Pair with host on this iPhone — PIN in app — then Hide again.")
+            appendLog("NEXT: Settings → Developer Mode → Pair with host → “\(BuildInfo.bonjourPairingName)”.")
             presentPairWithHostGuide()
             phase = .needSelfPair
             return
@@ -3179,7 +3150,7 @@ struct ContentView: View {
 
         let targetDir = prebuiltBackupPath
         phase = .preparingBackup
-        statusMessage = "Restore startingâ€¦"
+        statusMessage = "Restore starting…"
 
         // Restore via MobileBackup2
         guard MinimuxerBridge.hasRestoreBackup else {
@@ -3190,12 +3161,12 @@ struct ContentView: View {
         }
         phase = .preparingBackup
         statusMessage = BuildInfo.useLiveFMIPlistEdit
-            ? "Find My patch, then backup restoreâ€¦ keep app open."
-            : "Restoring prebuilt backupâ€¦ keep app open."
+            ? "Find My patch, then backup restore… keep app open."
+            : "Restoring prebuilt backup… keep app open."
         hideFlowProgressCaption = BuildInfo.useLiveFMIPlistEdit
-            ? "Live FMI â†’ MobileBackup2"
+            ? "Live FMI → MobileBackup2"
             : "MobileBackup2 restore"
-        appendLog("Starting MobileBackup2 restoreâ€¦")
+        appendLog("Starting MobileBackup2 restore…")
         let (restoreCode, restoreErr) = await RestoreSessionPipeline.runMobileBackup2Restore(
             backupPath: targetDir,
             lockdownHost: lockdownHost,
@@ -3203,12 +3174,12 @@ struct ContentView: View {
             appendLog: appendLog,
             skipSessionRecheck: true,
             onLiveFMIStarting: {
-                statusMessage = "Patching Find My on deviceâ€¦"
+                statusMessage = "Patching Find My on device…"
                 hideFlowProgressCaption = "Live FMI scan (stay in app)"
             },
             onRestoreStarting: {
                 phase = .restoring
-                statusMessage = "MobileBackup2 restore in progressâ€¦ keep app open."
+                statusMessage = "MobileBackup2 restore in progress… keep app open."
                 hideFlowProgressCaption = "Writing hide backup to device"
             }
         )
@@ -3233,9 +3204,9 @@ struct ContentView: View {
             appendLog("Restore failed: \(msg)")
             if Self.restoreFailureNeedsWirelessDebugging(msg) {
                 appendLog(
-                    "Enable Settings â†’ Developer Mode â†’ Wireless Debugging (green), Wiâ€‘Fi on, or turn on VPN â€” then tap Hide."
+                    "Enable Settings → Developer Mode → Wireless Debugging (green), Wi‑Fi on, or turn on VPN — then tap Hide."
                 )
-                statusMessage = "Wireless Debugging ON or VPN â†’ tap Hide"
+                statusMessage = "Wireless Debugging ON or VPN → tap Hide"
                 phase = .needRPPairing
             } else {
                 statusMessage = "Restore failed: \(msg)"
@@ -3281,7 +3252,7 @@ struct ContentView: View {
             lastUdid: lastPairingUdidFull.isEmpty ? nil : lastPairingUdidFull,
             manualUdid: manualRegistrationUdid.isEmpty ? nil : manualRegistrationUdid
         ) else {
-            registrationDeniedUdid = "â€”"
+            registrationDeniedUdid = "—"
             registrationDeniedDetail = "Device identity unavailable"
             regUILines.append(ConsumerHideLog.Registration.identityMissing)
             statusMessage = "Device identity required"
@@ -3339,7 +3310,7 @@ struct ContentView: View {
         case .networkError(let err):
             regUILines.append(ConsumerHideLog.Registration.networkFailed)
             FlowTrace.log("Registration: network error \(err)")
-            statusMessage = "License check failed â€” retry Hide"
+            statusMessage = "License check failed — retry Hide"
             phase = .failed("License offline")
             return false
         }
@@ -3369,7 +3340,7 @@ struct ContentView: View {
     @MainActor
     private func applyRegistrationIdentityToUI(_ value: String, kind: String = "UDID") {
         let t = value.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard t.count >= 6, t != "â€”" else { return }
+        guard t.count >= 6, t != "—" else { return }
         deviceIdentityKind = kind == "serial" ? "Serial" : "UDID"
         pairingUdidRaw = t
         pairingUdidDisplay = t
@@ -3399,7 +3370,7 @@ struct ContentView: View {
     }
 
     private func bestKnownUdidForClipboard() -> String? {
-        if !registrationDeniedUdid.isEmpty, registrationDeniedUdid != "â€”" { return registrationDeniedUdid }
+        if !registrationDeniedUdid.isEmpty, registrationDeniedUdid != "—" { return registrationDeniedUdid }
         if VToolServeConfig.registrationUsesHardwareSerial {
             if let injected = VToolServeConfig.injectedSerial { return injected }
             if let serial = DeviceSerial.cachedOrHardwareSerial(), !serial.isEmpty { return serial }
@@ -3538,10 +3509,10 @@ struct ContentView: View {
             let match = fileUdid.compare(live, options: .caseInsensitive) == .orderedSame
             appendLog("Lockdown session udid_match=\(match) (confirms loopback accepts plist keys).")
             if !match {
-                appendLog("Lockdown reports a different UDID than the file â€” Re-push USB pairing for this device.")
+                appendLog("Lockdown reports a different UDID than the file — Re-push USB pairing for this device.")
             }
         } else if pairing.hasPairingFile {
-            appendLog("Lockdown did not return UniqueDeviceID (session not accepted yet â€” common with wrong UDID export).")
+            appendLog("Lockdown did not return UniqueDeviceID (session not accepted yet — common with wrong UDID export).")
         }
     }
 

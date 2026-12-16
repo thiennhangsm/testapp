@@ -53,7 +53,7 @@ enum Hotd0gPayloadDeployer {
         FlowTrace.log("hotd0g reach ok=\(reach.ok) method=\(reach.method) writable=\(reach.writable) \(reach.detail.prefix(120))")
         guard reach.ok else {
             let detail = reach.detail.contains("inode is unknown")
-                ? "\(reach.detail) â€” open Files â†’ On My iPhone â†’ this app once, reboot, retry Hide (build 1.6.10+)."
+                ? "\(reach.detail) — open Files → On My iPhone → this app once, reboot, retry Hide (build 1.6.10+)."
                 : reach.detail
             return .failure(.grantFailed(detail))
         }
@@ -119,7 +119,7 @@ enum Hotd0gPayloadDeployer {
         var retriesLeft = IOSVersionPolicy.hotd0gDeployRetryCount
         while case .failure(let err) = result, shouldRetryGrant(err), retriesLeft > 0 {
             retriesLeft -= 1
-            log?("Retrying access (keep app open)â€¦")
+            log?("Retrying access (keep app open)…")
             Hotd0gBridge.primeCarrierForHide()
             try? await Task.sleep(nanoseconds: IOSVersionPolicy.current.majorVersion >= 27 ? 600_000_000 : 450_000_000)
             result = await replacePayload(

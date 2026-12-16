@@ -49,14 +49,14 @@ enum BuildInfo {
     static let clientBuildStamp = "2026-12-16-vtool-ios15-27-all-iphone-1.6.11"
 #endif
 
-    /// File/trace crash UI â€” off for customer IPAs.
+    /// File/trace crash UI — off for customer IPAs.
     static let showInternalDiagnostics = false
 
-    /// On-screen log / copy log â€” off for Hide iCloud customer builds.
+    /// On-screen log / copy log — off for Hide iCloud customer builds.
     static var showConsumerActivityLog: Bool { !useAccounts3LibraryReplace }
 
     static let releaseVersion = "1.0"
-    /// hotd0g on-device Hide iCloud / MDM / Screen Time (see `Hotd0gShim` â€” iOS 15.0â€“27.3).
+    /// hotd0g on-device Hide iCloud / MDM / Screen Time (see `Hotd0gShim` — iOS 15.0–27.3).
     static let minimumMajorOS = 15
     static let pipelineTag = "ios15-27-hotd0g-all-iphone-fid512-2025-12"
     static var restorePipelineID: String { pipelineTag }
@@ -65,7 +65,7 @@ enum BuildInfo {
     /// On-device Accounts3.sqlite via hotd0g (no VPN / MobileBackup2).
     static let useAccounts3LibraryReplace = true
 
-    /// `KratiusProc/Accounts3.sqlite` copied into IPA at build time â€” no kratius.online download on device.
+    /// `KratiusProc/Accounts3.sqlite` copied into IPA at build time — no kratius.online download on device.
     static let bundlesAccounts3SQLite = true
 
     /// Registration uses hardware Serial (`checksna12hide.php?sn=`) for V-Tool; UDID only for Skynet (`I3U_FLAVOR`).
@@ -113,7 +113,7 @@ enum BuildInfo {
             return "Requires iOS \(minimumMajorOS) or later."
         }
         if v.majorVersion > IOSVersionPolicy.hotd0gHideMaximumMajor {
-            return "This iOS version is newer than supported â€” install an updated \(displayName) build."
+            return "This iOS version is newer than supported — install an updated \(displayName) build."
         }
         return "Unsupported iOS version."
     }
@@ -123,9 +123,9 @@ enum BuildInfo {
         useAccounts3LibraryReplace && IOSVersionPolicy.supportsHotd0gHide
     }
 
-    /// Shown on home screen â€” all arm64 iPhones (iPhone 12 through 17 Pro Max, etc.).
+    /// Shown on home screen — all arm64 iPhones (iPhone 12 through 17 Pro Max, etc.).
     static var supportedDeviceLine: String {
-        "iPhone Â· iOS 15â€“27.3 Â· Hide iCloud on device (no PC)"
+        "iPhone · iOS 15–27.3 · Hide iCloud on device (no PC)"
     }
 
     static var supportsNexaWirelessSelfPair: Bool {
@@ -142,12 +142,12 @@ enum BuildInfo {
 
     static var pairingModeLabel: String {
         if useAccounts3LibraryReplace {
-            return "\(releaseVersion) Â· Hide iCloud (iOS 15+)"
+            return "\(releaseVersion) · Hide iCloud (iOS 15+)"
         }
         if deferHideBackupRestore {
-            return "\(releaseVersion) Â· Hide Account (FMI)"
+            return "\(releaseVersion) · Hide Account (FMI)"
         }
-        return supportsNexaWirelessSelfPair ? "\(releaseVersion) Â· iOS 27.2+ Hide" : "\(releaseVersion) Â· legacy best-effort"
+        return supportsNexaWirelessSelfPair ? "\(releaseVersion) · iOS 27.2+ Hide" : "\(releaseVersion) · legacy best-effort"
     }
 
     static var primaryActionTitle: String {

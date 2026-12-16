@@ -1,8 +1,8 @@
 import Foundation
 
-/// Survives instant quit â€” file + UserDefaults, shown on next launch (no copy needed).
+/// Survives instant quit — file + UserDefaults, shown on next launch (no copy needed).
 enum FlowTrace {
-    /// Debug only â€” customer Hide builds do not write `VToolLastRun.txt` or trace UserDefaults.
+    /// Debug only — customer Hide builds do not write `VToolLastRun.txt` or trace UserDefaults.
     private static var persistenceEnabled: Bool {
         BuildInfo.showInternalDiagnostics
     }
@@ -46,7 +46,7 @@ enum FlowTrace {
             "Pipeline: \(BuildInfo.pipelineTag)",
         ]
         if !lastException.isEmpty { parts.append("Exception: \(lastException)") }
-        parts.append("â€”â€”â€”")
+        parts.append("———")
         parts.append(fileText)
         return parts.joined(separator: "\n")
     }
@@ -99,7 +99,7 @@ enum FlowTrace {
         syncAll()
     }
 
-    /// Remove legacy trace file from Files â†’ On My iPhone after shipping builds drop logging.
+    /// Remove legacy trace file from Files → On My iPhone after shipping builds drop logging.
     static func removeLegacyTraceFileIfPresent() {
         guard !persistenceEnabled else { return }
         try? FileManager.default.removeItem(at: fileURL)

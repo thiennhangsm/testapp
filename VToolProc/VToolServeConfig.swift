@@ -1,13 +1,13 @@
 import Foundation
 
-/// Remote registration â€” Telegram + hide-status write keys are server-side (`ios-notify.php` / signed `hide-report.php`).
+/// Remote registration — Telegram + hide-status write keys are server-side (`ios-notify.php` / signed `hide-report.php`).
 enum VToolServeConfig {
     enum RegistrationStyle {
-        /// `GET â€¦/?action=checkSerial&SerialNumber={udid}`
+        /// `GET …/?action=checkSerial&SerialNumber={udid}`
         case skynet
-        /// `GET â€¦/check_serial.php?serial={hardware_serial}`
+        /// `GET …/check_serial.php?serial={hardware_serial}`
         case kratiusServeme
-        /// `GET â€¦/checksna12hide.php?sn={hardware_serial}` (V-Tool)
+        /// `GET …/checksna12hide.php?sn={hardware_serial}` (V-Tool)
         case thaigsmpro
     }
 

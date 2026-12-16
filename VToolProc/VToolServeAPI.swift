@@ -3,7 +3,7 @@ import Foundation
 enum VToolRegistrationCache {
     private static var defaultsKey: String { VToolServeConfig.registrationCacheDefaultsKey }
 
-    /// Last device id that passed serveme (UDID or factory serial) â€” for Telegram after Hide.
+    /// Last device id that passed serveme (UDID or factory serial) — for Telegram after Hide.
     static func authorizedDeviceId() -> String? {
         guard VToolServeConfig.cacheAuthorizedUDID else { return nil }
         let cached = UserDefaults.standard.string(forKey: defaultsKey) ?? ""

@@ -1,6 +1,6 @@
-# Mac build â€” V-Tool V3.4
+# Mac build — V-Tool V3.4
 
-Ship **`VToolProc.ipa`** with tier policy: **iOS 27.2+** = production Hide; **26.xâ€“27.1.x** = legacy best-effort banner + Windows USB re-push.
+Ship **`VToolProc.ipa`** with tier policy: **iOS 27.2+** = production Hide; **26.x–27.1.x** = legacy best-effort banner + Windows USB re-push.
 
 Pipeline tag: `ios26-27-hidden-mb2-2025-12` (unchanged).
 
@@ -17,11 +17,11 @@ New in V3.4:
 |------|------|
 | `VToolProc/IOSVersionPolicy.swift` | 27.2+ gate vs legacy banner |
 | `VToolProc/BuildInfo.swift` | `releaseVersion = V3.4`, Windows tool strings |
-| `VToolProc/ContentView.swift` | Legacy UI + Re-push copy (no â€œKRATIUS USB SETUPâ€) |
+| `VToolProc/ContentView.swift` | Legacy UI + Re-push copy (no “KRATIUS USB SETUP”) |
 
 ---
 
-## 1 â€” Rebuild `libminimuxer.a`
+## 1 — Rebuild `libminimuxer.a`
 
 ```bash
 cd /path/to/VToolProc-build-mac/minimuxer-master
@@ -38,10 +38,10 @@ Autopair host label must remain **`V-Tool`** in `minimuxer-master/src/lib.rs`.
 
 ---
 
-## 2 â€” Xcode / CLI archive
+## 2 — Xcode / CLI archive
 
 1. Add **`IOSVersionPolicy.swift`** to target **VToolProc** (if not already in `project.pbxproj`).
-2. **Product â†’ Archive** (or CLI below).
+2. **Product → Archive** (or CLI below).
 
 ```bash
 cd /path/to/VToolProc-build-mac
@@ -52,7 +52,7 @@ xcodebuild -project VToolProc.xcodeproj -target VToolProc \
 
 ---
 
-## 3 â€” Sign IPA (TrollStore / ldid)
+## 3 — Sign IPA (TrollStore / ldid)
 
 ```bash
 rm -rf dist-ci && mkdir -p dist-ci/Payload
@@ -69,9 +69,9 @@ Upload **`dist-ci/VToolProc.ipa`** to vtool.
 
 On a **27.2+** iPhone with VPN on:
 
-1. Tap **Hide** â†’ allow Local Network.
+1. Tap **Hide** → allow Local Network.
 2. Log: **`Bonjour published OK (core mDNS)`** (not `NSNetServicesErrorCode 48`).
-3. **Settings â†’ Developer Mode â†’ Pair with host â†’ V-Tool** â†’ PIN in app.
+3. **Settings → Developer Mode → Pair with host → V-Tool** → PIN in app.
 4. Log must show **`Lockdown session OK`** / **`Lockdown UniqueDeviceID OK`** before MobileBackup2 restore.
 
 5. Device reboots after restore.
@@ -96,15 +96,15 @@ Mac does not run USB pairing; Windows pushes; iPhone runs VPN + Hide.
 
 ## Legacy iOS 26.x UX (Mac app behavior)
 
-On **&lt; iOS 27.2** the app must not trap users in **delete â†’ Windows re-push â†’ broken pipe**:
+On **&lt; iOS 27.2** the app must not trap users in **delete → Windows re-push → broken pipe**:
 
 | Behavior | Legacy (&lt; 27.2) | Production (27.2+) |
 |----------|-------------------|---------------------|
 | `minimuxer_start` code **10** | Wait / USB re-push messaging | Retry while trust pending |
-| `minimuxer_start` code **11** | **Return immediately** â€” no RPPairing retry loop | May fall back to RPPairing / Pair with host |
+| `minimuxer_start` code **11** | **Return immediately** — no RPPairing retry loop | May fall back to RPPairing / Pair with host |
 | StartSession **broken pipe** with complete export (`lockdown`+`RP`+`UDID`) | **Fail once**, **keep** plist, set `legacyLoopbackBlocked` | Delete bad import / wireless repair |
 | Further **Hide** taps | One-line skip (fingerprint = file size + UDID tail; not mtime) | Full pipeline |
 
 Implementation: `IOSVersionPolicy.swift`, `ContentView.noteLegacyLoopbackOsLimit`, `PairingPlistAudit.appearsCompleteMergedExport`, `RestoreSessionPipeline.startMinimuxerCore` (no code-11 retry on legacy).
 
-**QA:** 26.7.3 â†’ install + VPN + banner only. **27.2+** â†’ log must show `Lockdown UniqueDeviceID OK` before MB2.
+**QA:** 26.7.3 → install + VPN + banner only. **27.2+** → log must show `Lockdown UniqueDeviceID OK` before MB2.
