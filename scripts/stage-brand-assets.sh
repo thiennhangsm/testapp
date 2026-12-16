@@ -3,14 +3,14 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 FLAVOR="${1:-}"
-ASSETS="$ROOT/KratiusProc/Assets.xcassets"
-SRC="$ROOT/KratiusProc/Branding"
+ASSETS="$ROOT/VToolProc/Assets.xcassets"
+SRC="$ROOT/VToolProc/Branding"
 
 case "$FLAVOR" in
-  kratius)
-    LOGO_SET="BrandLogoKratius.imageset"
-    ICON_SET="AppIconKratius.appiconset"
-    SRC_DIR="$SRC/KratiusHidden"
+  vtool|kratius)
+    LOGO_SET="BrandLogoVTool.imageset"
+    ICON_SET="AppIconVTool.appiconset"
+    SRC_DIR="$SRC/VToolHidden"
     ;;
   i3u)
     LOGO_SET="BrandLogoI3U.imageset"
@@ -33,7 +33,7 @@ case "$FLAVOR" in
     SRC_DIR="$SRC/EHidden"
     ;;
   *)
-    echo "Usage: $0 kratius|i3u|ikeypro|iactivator|ehidden" >&2
+    echo "Usage: $0 vtool|i3u|ikeypro|iactivator|ehidden" >&2
     exit 1
     ;;
 esac

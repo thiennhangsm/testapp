@@ -1,7 +1,7 @@
 import SwiftUI
 
 @main
-struct KratiusProcApp: App {
+struct VToolProcApp: App {
     init() {
         if BuildInfo.showInternalDiagnostics {
             FlowTrace.installCrashMarkers()

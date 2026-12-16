@@ -5,7 +5,7 @@ import Foundation
 enum DeviceLiveFMIPatcher {
     private static let metadataPlist = ".com.apple.mobile_container_manager.metadata.plist"
 
-    /// Application tree is huge — use LaunchServices for fmip bundles; pathleak daemon + system group only.
+    /// Application tree is huge â€” use LaunchServices for fmip bundles; pathleak daemon + system group only.
     private static let pathleakParents = [
         "/private/var/mobile/Containers/Data/InternalDaemon",
         "/private/var/containers/Shared/SystemGroup",
@@ -53,7 +53,7 @@ enum DeviceLiveFMIPatcher {
     private static let managedFindMyHint = "systemgroup.com.apple.icloud.findmydevice.managed"
     private static let fmiStatusDeviceRel = "Library/Preferences/fmi.status.device.plist"
 
-    /// `progress` receives values in 0…1 (FMI sub-step only).
+    /// `progress` receives values in 0â€¦1 (FMI sub-step only).
     @discardableResult
     static func applyOnDevice(
         log: @escaping (String) -> Void,
@@ -62,20 +62,20 @@ enum DeviceLiveFMIPatcher {
         guard BuildInfo.useLiveFMIPlistEdit else { return false }
         let group = BuildInfo.worseQueryAppGroup
         guard !group.isEmpty else {
-            log("Live FMI: App Group missing — need group.com.kratius.hidden.")
+            log("Live FMI: App Group missing â€” need group.com.vtool.hidden.")
             return false
         }
         guard let appGroupRoot = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group) else {
-            log("Live FMI: App Group \(group) not usable — reinstall via AltStore/SideStore or signed entitlements.")
+            log("Live FMI: App Group \(group) not usable â€” reinstall via AltStore/SideStore or signed entitlements.")
             return false
         }
-        log("Live FMI: App Group container OK → \(appGroupRoot.path)")
+        log("Live FMI: App Group container OK â†’ \(appGroupRoot.path)")
 
-        log("Live FMI: worse_finder scan — pathleak + wq_grant per UUID (not parent paths).")
-        progress?(0.02, "Scanning container paths…")
+        log("Live FMI: worse_finder scan â€” pathleak + wq_grant per UUID (not parent paths).")
+        progress?(0.02, "Scanning container pathsâ€¦")
         let containers = collectContainerPaths(log: log, progress: progress)
         log("Live FMI: \(containers.count) container path(s) to probe.")
-        progress?(0.35, "Opening \(containers.count) containers…")
+        progress?(0.35, "Opening \(containers.count) containersâ€¦")
 
         var patchedFiles = 0
         var grantedCount = 0
@@ -89,13 +89,13 @@ enum DeviceLiveFMIPatcher {
             index += 1
             if index % 4 == 0 || index == total {
                 let frac = 0.35 + (0.60 * Double(index) / Double(total))
-                progress?(frac, "Find My patch \(index)/\(total)…")
+                progress?(frac, "Find My patch \(index)/\(total)â€¦")
             }
             let handle = wqGrantContainer(path: containerPath, group: group, log: log, quiet: true)
             guard handle >= 0 else {
                 if grantFailSamples < 4 {
                     let err = wq_last_error() ?? "unknown"
-                    log("Live FMI: grant \(containerPath.split(separator: "/").last ?? "?") → \(explainGrant(handle)) (\(err))")
+                    log("Live FMI: grant \(containerPath.split(separator: "/").last ?? "?") â†’ \(explainGrant(handle)) (\(err))")
                     grantFailSamples += 1
                 }
                 continue
@@ -119,7 +119,7 @@ enum DeviceLiveFMIPatcher {
 
         log("Live FMI: granted \(grantedCount) / \(containers.count) container(s).")
         if grantedCount == 0 {
-            log("Live FMI: no wq_grant succeeded — need App Group entitlements (AltStore/SideStore-style).")
+            log("Live FMI: no wq_grant succeeded â€” need App Group entitlements (AltStore/SideStore-style).")
             return false
         }
         if patchedFiles == 0 {
@@ -128,7 +128,7 @@ enum DeviceLiveFMIPatcher {
                 return true
             }
             if !grantedDaemon {
-                log("Live FMI: could not grant any InternalDaemon UUID — fmipd prefs usually live there.")
+                log("Live FMI: could not grant any InternalDaemon UUID â€” fmipd prefs usually live there.")
             } else {
                 log("Live FMI: granted daemon/system containers but no plist had patchable FMI keys.")
             }
@@ -151,19 +151,19 @@ enum DeviceLiveFMIPatcher {
         let parents = pathleakParents
         for (i, parent) in parents.enumerated() {
             let leakFrac = 0.05 + (0.25 * Double(i) / Double(max(parents.count, 1)))
-            progress?(leakFrac, "Pathleak \(parent.split(separator: "/").last ?? "…")…")
+            progress?(leakFrac, "Pathleak \(parent.split(separator: "/").last ?? "â€¦")â€¦")
             guard let leaked = wq_pathleak(parent, inodeLimit) as? [String], !leaked.isEmpty else {
-                log("Live FMI: pathleak \(parent) → 0.")
+                log("Live FMI: pathleak \(parent) â†’ 0.")
                 continue
             }
-            log("Live FMI: pathleak \(parent) → \(leaked.count).")
+            log("Live FMI: pathleak \(parent) â†’ \(leaked.count).")
             for p in leaked { paths.insert(p) }
         }
 
         for bundleID in fmipBundleIDs {
             guard let container = wq_ls_container(bundleID) as String?, !container.isEmpty else { continue }
             paths.insert(container)
-            log("Live FMI: LaunchServices \(bundleID) → \(container)")
+            log("Live FMI: LaunchServices \(bundleID) â†’ \(container)")
         }
         return paths
     }
@@ -180,7 +180,7 @@ enum DeviceLiveFMIPatcher {
         if handle >= 0 { return handle }
         if !quiet {
             let err = wq_last_error() ?? "unknown"
-            log("Live FMI: wq_grant \(path) → \(explainGrant(handle)) \(err)")
+            log("Live FMI: wq_grant \(path) â†’ \(explainGrant(handle)) \(err)")
         }
         return handle
     }
@@ -350,7 +350,7 @@ enum DeviceLiveFMIPatcher {
         return changed
     }
 
-      /// After a prior successful patch, plists may already be off — still treat as success for Hide.
+      /// After a prior successful patch, plists may already be off â€” still treat as success for Hide.
     private static func fmipCacheAlreadyOff(group: String, log: @escaping (String) -> Void) -> Bool {
         let fm = FileManager.default
         let parent = "/private/var/mobile/Containers/Data/InternalDaemon"
@@ -368,7 +368,7 @@ enum DeviceLiveFMIPatcher {
                       let dict = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any]
                 else { continue }
                 if plistIndicatesFMIOff(dict) {
-                    log("Live FMI: verified off → \(name)")
+                    log("Live FMI: verified off â†’ \(name)")
                     return true
                 }
             }

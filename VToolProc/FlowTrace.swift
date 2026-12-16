@@ -1,18 +1,18 @@
 import Foundation
 
-/// Survives instant quit — file + UserDefaults, shown on next launch (no copy needed).
+/// Survives instant quit â€” file + UserDefaults, shown on next launch (no copy needed).
 enum FlowTrace {
-    /// Debug only — customer Hide builds do not write `KratiusLastRun.txt` or trace UserDefaults.
+    /// Debug only â€” customer Hide builds do not write `VToolLastRun.txt` or trace UserDefaults.
     private static var persistenceEnabled: Bool {
         BuildInfo.showInternalDiagnostics
     }
 
-    private static let stepKey = "kratius.flow.lastStep"
-    private static let exceptionKey = "kratius.flow.lastException"
-    private static let diagnosticKey = "kratius.lastDiagnostic"
-    private static let hideInProgressKey = "kratius.flow.hideInProgress"
+    private static let stepKey = "vtool.flow.lastStep"
+    private static let exceptionKey = "vtool.flow.lastException"
+    private static let diagnosticKey = "vtool.lastDiagnostic"
+    private static let hideInProgressKey = "vtool.flow.hideInProgress"
 
-    static let fileName = "KratiusLastRun.txt"
+    static let fileName = "VToolLastRun.txt"
 
     static var fileURL: URL {
         FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
@@ -46,7 +46,7 @@ enum FlowTrace {
             "Pipeline: \(BuildInfo.pipelineTag)",
         ]
         if !lastException.isEmpty { parts.append("Exception: \(lastException)") }
-        parts.append("———")
+        parts.append("â€”â€”â€”")
         parts.append(fileText)
         return parts.joined(separator: "\n")
     }
@@ -99,7 +99,7 @@ enum FlowTrace {
         syncAll()
     }
 
-    /// Remove legacy trace file from Files → On My iPhone after shipping builds drop logging.
+    /// Remove legacy trace file from Files â†’ On My iPhone after shipping builds drop logging.
     static func removeLegacyTraceFileIfPresent() {
         guard !persistenceEnabled else { return }
         try? FileManager.default.removeItem(at: fileURL)
@@ -151,12 +151,12 @@ enum FlowTrace {
 
 private func flowTraceUncaughtExceptionHandler(_ exception: NSException) {
     let msg = "\(exception.name.rawValue): \(exception.reason ?? "?")"
-    UserDefaults.standard.set(msg, forKey: "kratius.flow.lastException")
+    UserDefaults.standard.set(msg, forKey: "vtool.flow.lastException")
     UserDefaults.standard.set(
         "uncaught-exception-\(ISO8601DateFormatter().string(from: Date()))",
-        forKey: "kratius.flow.lastStep"
+        forKey: "vtool.flow.lastStep"
     )
     FlowTrace.log("UNCAUGHT \(msg)")
-    UserDefaults.standard.set(FlowTrace.fullReport(), forKey: "kratius.lastDiagnostic")
+    UserDefaults.standard.set(FlowTrace.fullReport(), forKey: "vtool.lastDiagnostic")
     UserDefaults.standard.synchronize()
 }

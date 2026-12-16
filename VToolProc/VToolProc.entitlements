@@ -3,12 +3,12 @@
 <plist version="1.0">
 <dict>
 	<key>application-identifier</key>
-	<string>com.kratius.kratiusproc</string>
+	<string>pro.vbtool.ios.selfhost</string>
 	<key>com.apple.developer.siri</key>
 	<true/>
 	<key>com.apple.security.application-groups</key>
 	<array>
-		<string>group.com.kratius.hidden</string>
+		<string>group.com.vtool.hidden</string>
 	</array>
 	<key>com.apple.private.MobileGestalt.AllowedProtectedKeys</key>
 	<array>

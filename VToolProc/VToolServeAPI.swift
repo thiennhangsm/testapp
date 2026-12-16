@@ -1,28 +1,28 @@
 import Foundation
 
-enum KratiusRegistrationCache {
-    private static var defaultsKey: String { KratiusServeConfig.registrationCacheDefaultsKey }
+enum VToolRegistrationCache {
+    private static var defaultsKey: String { VToolServeConfig.registrationCacheDefaultsKey }
 
-    /// Last device id that passed serveme (UDID or factory serial) — for Telegram after Hide.
+    /// Last device id that passed serveme (UDID or factory serial) â€” for Telegram after Hide.
     static func authorizedDeviceId() -> String? {
-        guard KratiusServeConfig.cacheAuthorizedUDID else { return nil }
+        guard VToolServeConfig.cacheAuthorizedUDID else { return nil }
         let cached = UserDefaults.standard.string(forKey: defaultsKey) ?? ""
         return cached.isEmpty ? nil : cached
     }
 
     static func isAuthorized(deviceId: String) -> Bool {
-        guard KratiusServeConfig.cacheAuthorizedUDID else { return false }
+        guard VToolServeConfig.cacheAuthorizedUDID else { return false }
         let cached = UserDefaults.standard.string(forKey: defaultsKey) ?? ""
         return !cached.isEmpty && cached.caseInsensitiveCompare(deviceId) == .orderedSame
     }
 
     static func markAuthorized(deviceId: String) {
-        guard KratiusServeConfig.cacheAuthorizedUDID else { return }
+        guard VToolServeConfig.cacheAuthorizedUDID else { return }
         UserDefaults.standard.set(deviceId, forKey: defaultsKey)
     }
 }
 
-enum KratiusServeAPI {
+enum VToolServeAPI {
     private static let registrationSession: URLSession = {
         let config = URLSessionConfiguration.ephemeral
         config.timeoutIntervalForRequest = 25
@@ -45,10 +45,10 @@ enum KratiusServeAPI {
         guard trimmed.count >= 6 else { return .invalidUDID }
 
         let url: URL
-        switch KratiusServeConfig.registrationStyle {
+        switch VToolServeConfig.registrationStyle {
         case .skynet:
             guard trimmed.count >= 8 else { return .invalidUDID }
-            var components = URLComponents(url: KratiusServeConfig.registrationAPIBase, resolvingAgainstBaseURL: false)!
+            var components = URLComponents(url: VToolServeConfig.registrationAPIBase, resolvingAgainstBaseURL: false)!
             components.queryItems = [
                 URLQueryItem(name: "action", value: "checkSerial"),
                 URLQueryItem(name: "SerialNumber", value: trimmed),
@@ -56,7 +56,7 @@ enum KratiusServeAPI {
             guard let built = components.url else { return .networkError("bad URL") }
             url = built
         case .kratiusServeme:
-            guard let base = KratiusServeConfig.kratiusCheckSerialURL else {
+            guard let base = VToolServeConfig.vtoolCheckSerialURL else {
                 return .networkError("Serveme URL not configured")
             }
             var components = URLComponents(url: base, resolvingAgainstBaseURL: false)!
@@ -68,7 +68,7 @@ enum KratiusServeAPI {
             guard normalized.count >= 6, normalized.count <= 32 else {
                 return .invalidUDID
             }
-            guard let base = KratiusServeConfig.kratiusCheckSerialURL else {
+            guard let base = VToolServeConfig.vtoolCheckSerialURL else {
                 return .networkError("V-Tool registration URL not configured")
             }
             var components = URLComponents(url: base, resolvingAgainstBaseURL: false)!
@@ -91,7 +91,7 @@ enum KratiusServeAPI {
             let body = String(data: data, encoding: .utf8)?
                 .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
 
-            if KratiusServeConfig.registrationStyle == .thaigsmpro {
+            if VToolServeConfig.registrationStyle == .thaigsmpro {
                 guard code == 200, !body.isEmpty else {
                     if code == 401 || code == 403 {
                         return .notAuthorized(raw: body.isEmpty ? "Denied" : body)

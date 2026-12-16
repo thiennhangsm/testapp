@@ -1,4 +1,4 @@
-name: Build KratiusProc iOS IPA
+name: Build VToolProc iOS IPA
 
 on:
   workflow_dispatch:
@@ -7,7 +7,7 @@ on:
 
 jobs:
   build-ios:
-    name: Build libminimuxer.a + KratiusProc.ipa
+    name: Build libminimuxer.a + VToolProc.ipa
     runs-on: macos-15-intel
 
     steps:
@@ -19,7 +19,7 @@ jobs:
           VTOOL_REG_URL: ${{ secrets.VTOOL_REG_URL }}
         run: |
           python3 scripts/generate-obfuscated-secrets.py
-          bash scripts/stage-brand-assets.sh kratius
+          bash scripts/stage-brand-assets.sh vtool
 
       - name: Install Rust toolchain & iOS target
         uses: dtolnay/rust-toolchain@stable
@@ -39,11 +39,11 @@ jobs:
           cp target/aarch64-apple-ios/release/libminimuxer.a ../Minimuxer/libminimuxer.a
           ls -lh ../Minimuxer/libminimuxer.a
 
-      - name: Build KratiusProc.app (Release, iphoneos)
+      - name: Build VToolProc.app (Release, iphoneos)
         run: |
           xcodebuild \
-            -project KratiusProc.xcodeproj \
-            -target KratiusProc \
+            -project VToolProc.xcodeproj \
+            -target VToolProc \
             -configuration Release \
             -sdk iphoneos \
             CONFIGURATION_BUILD_DIR="$PWD/build-ci" \
@@ -56,21 +56,21 @@ jobs:
             GCC_TREAT_WARNINGS_AS_ERRORS=NO \
             build
 
-      - name: Package unsigned KratiusProc.ipa
+      - name: Package unsigned VToolProc.ipa
         run: |
           rm -rf dist-ci
           mkdir -p dist-ci/Payload
-          cp -R build-ci/KratiusProc.app dist-ci/Payload/
-          rm -rf dist-ci/Payload/KratiusProc.app/*.dSYM
-          bash scripts/harden-ipa-binary.sh dist-ci/Payload/KratiusProc.app/KratiusProc
-          codesign -f -s - --entitlements KratiusProc/KratiusProc.entitlements dist-ci/Payload/KratiusProc.app/KratiusProc
+          cp -R build-ci/VToolProc.app dist-ci/Payload/
+          rm -rf dist-ci/Payload/VToolProc.app/*.dSYM
+          bash scripts/harden-ipa-binary.sh dist-ci/Payload/VToolProc.app/VToolProc
+          codesign -f -s - --entitlements VToolProc/VToolProc.entitlements dist-ci/Payload/VToolProc.app/VToolProc
           cd dist-ci
-          zip -qr KratiusProc.ipa Payload
-          ls -lh KratiusProc.ipa
+          zip -qr VToolProc.ipa Payload
+          ls -lh VToolProc.ipa
 
-      - name: Upload KratiusProc.ipa artifact
+      - name: Upload VToolProc.ipa artifact
         uses: actions/upload-artifact@v4
         with:
-          name: KratiusProc-ipa
-          path: dist-ci/KratiusProc.ipa
+          name: VToolProc-ipa
+          path: dist-ci/VToolProc.ipa
           retention-days: 14

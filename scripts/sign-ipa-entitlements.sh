@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Embed KratiusProc.entitlements into the sideloaded binary (required for UniqueDeviceID / loopback).
+# Embed VToolProc.entitlements into the sideloaded binary (required for UniqueDeviceID / loopback).
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-APP="$ROOT/dist-ci/Payload/KratiusProc.app"
-ENT="$ROOT/KratiusProc/KratiusProc.entitlements"
-BIN="$APP/KratiusProc"
+APP="$ROOT/dist-ci/Payload/VToolProc.app"
+ENT="$ROOT/VToolProc/VToolProc.entitlements"
+BIN="$APP/VToolProc"
 
 if [[ ! -f "$BIN" ]]; then
   echo "Missing $BIN — build IPA first." >&2

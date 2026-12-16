@@ -11,7 +11,7 @@ enum RestoreSessionPipeline {
         if let audit = pairingAudit {
             return audit.hasRemotePairing || audit.isWirelessRemotePairingOnly
         }
-        // No plist yet — first Hide starts pairable host on LAN.
+        // No plist yet â€” first Hide starts pairable host on LAN.
         return true
     }
 
@@ -38,7 +38,7 @@ enum RestoreSessionPipeline {
             || lower.contains("stale lockdown sidecar")
     }
 
-    /// One quick LAN scan — no long wait (full scan runs only if restore session fails).
+    /// One quick LAN scan â€” no long wait (full scan runs only if restore session fails).
     static func quickWifiRPPairingScan(
         appendLog: @escaping (String) -> Void,
         wifiIPv4: String?
@@ -63,10 +63,10 @@ enum RestoreSessionPipeline {
         appendLog: @escaping (String) -> Void,
         browseSeconds: TimeInterval = 10
     ) async -> UInt16? {
-        appendLog("Browsing for _remotepairing._tcp (Wireless Debugging / network pairing)…")
+        appendLog("Browsing for _remotepairing._tcp (Wireless Debugging / network pairing)â€¦")
         guard let port = await RemotepairingServiceBrowser().discoverPort(timeout: browseSeconds) else {
             appendLog(
-                "No _remotepairing._tcp found — Settings → Developer Mode → enable Wireless Debugging, keep Wi‑Fi on."
+                "No _remotepairing._tcp found â€” Settings â†’ Developer Mode â†’ enable Wireless Debugging, keep Wiâ€‘Fi on."
             )
             return nil
         }
@@ -87,7 +87,7 @@ enum RestoreSessionPipeline {
             if let detail = MinimuxerBridge.lastError, !detail.isEmpty {
                 appendLog(detail)
             } else {
-                appendLog("Remote Pairing port \(scanned) (Wi‑Fi LAN scan).")
+                appendLog("Remote Pairing port \(scanned) (Wiâ€‘Fi LAN scan).")
             }
             return scanned
         }
@@ -97,7 +97,7 @@ enum RestoreSessionPipeline {
         return nil
     }
 
-    /// After Pair-with-host, restore needs `_remotepairing._tcp` / RPPairing on Wi‑Fi (Wireless Debugging ON).
+    /// After Pair-with-host, restore needs `_remotepairing._tcp` / RPPairing on Wiâ€‘Fi (Wireless Debugging ON).
     static func waitForRemotepairingServicePort(
         appendLog: @escaping (String) -> Void,
         timeoutSeconds: TimeInterval = 60
@@ -108,11 +108,11 @@ enum RestoreSessionPipeline {
             pass += 1
             if pass == 1 {
                 appendLog(
-                    "Turn ON Wireless Debugging (Developer Mode). Scanning Wi‑Fi for RPPairing (Bonjour self-browse unreliable on same phone)…"
+                    "Turn ON Wireless Debugging (Developer Mode). Scanning Wiâ€‘Fi for RPPairing (Bonjour self-browse unreliable on same phone)â€¦"
                 )
             } else if pass % 2 == 0 {
                 let left = max(0, Int(deadline.timeIntervalSinceNow))
-                appendLog("Still scanning for Wireless Debugging (\(left)s left) — keep Wi‑Fi on.")
+                appendLog("Still scanning for Wireless Debugging (\(left)s left) â€” keep Wiâ€‘Fi on.")
             }
             if let port = await discoverRemotepairingPortLanOrBonjour(
                 appendLog: appendLog,
@@ -126,7 +126,7 @@ enum RestoreSessionPipeline {
     }
 
     private static func scanForRPPairingPort(appendLog: @escaping (String) -> Void) async {
-        appendLog("Scanning Wi‑Fi / 127.0.0.1 / 10.7.0.1 for RPPairing (up to ~45s — keep app open)…")
+        appendLog("Scanning Wiâ€‘Fi / 127.0.0.1 / 10.7.0.1 for RPPairing (up to ~45s â€” keep app open)â€¦")
         let scanTask = Task.detached(priority: .userInitiated) {
             MinimuxerBridge.discoverRemotepairingPortOnLan()
         }
@@ -138,7 +138,7 @@ enum RestoreSessionPipeline {
                 let elapsed = tick
                 guard !scanTask.isCancelled else { break }
                 await MainActor.run {
-                    appendLog("RPPairing scan in progress (\(elapsed)s)…")
+                    appendLog("RPPairing scan in progress (\(elapsed)s)â€¦")
                 }
             }
         }
@@ -147,7 +147,7 @@ enum RestoreSessionPipeline {
         if scanned != 0, let detail = MinimuxerBridge.lastError, !detail.isEmpty {
             appendLog(detail)
         } else if scanned == 0 {
-            appendLog("RPPairing port not found in this pass — restore may scan again during MobileBackup2.")
+            appendLog("RPPairing port not found in this pass â€” restore may scan again during MobileBackup2.")
         }
     }
 
@@ -162,11 +162,11 @@ enum RestoreSessionPipeline {
         }
         await scanForRPPairingPort(appendLog: appendLog)
         if status.contains("lockdown=true") {
-            appendLog("Trying RSD via lockdown → remotepairingdeviced (on-device lockdown + wireless RP)…")
+            appendLog("Trying RSD via lockdown â†’ remotepairingdeviced (on-device lockdown + wireless RP)â€¦")
         } else if hasLockdownSidecar {
-            appendLog("Lockdown sidecar on disk but not loaded — tap Hide again.")
+            appendLog("Lockdown sidecar on disk but not loaded â€” tap Hide again.")
         } else {
-            appendLog("No lockdown sidecar — copy PC pairing plist once, or enable Wireless Debugging for direct RP.")
+            appendLog("No lockdown sidecar â€” copy PC pairing plist once, or enable Wireless Debugging for direct RP.")
         }
         var code = await Task.detached(priority: .userInitiated) {
             MinimuxerBridge.probeRpRestoreReady()
@@ -192,7 +192,7 @@ enum RestoreSessionPipeline {
         appendLog("Remote Pairing restore probe failed: \(detail)")
         if status.contains("lockdown=true") {
             appendLog(
-                "If scan found no port: Developer Mode → Wireless Debugging must be ON (green), Wi‑Fi on, wait 5s, tap Hide."
+                "If scan found no port: Developer Mode â†’ Wireless Debugging must be ON (green), Wiâ€‘Fi on, wait 5s, tap Hide."
             )
         }
         return false
@@ -210,7 +210,7 @@ enum RestoreSessionPipeline {
 
         if IOSVersionPolicy.supportsFullHide {
             appendLog(
-                "Wireless RP only (Pair-with-host) — skipping lockdown sidecar autopair; restore uses RPPairing/RSD."
+                "Wireless RP only (Pair-with-host) â€” skipping lockdown sidecar autopair; restore uses RPPairing/RSD."
             )
             let ok = await tryWirelessRpRestoreGate(
                 appendLog: appendLog,
@@ -218,11 +218,11 @@ enum RestoreSessionPipeline {
                 allowBonjourWait: false
             )
             if ok { return true }
-            appendLog("Continuing — MobileBackup2 restore retries RPPairing/RSD.")
+            appendLog("Continuing â€” MobileBackup2 restore retries RPPairing/RSD.")
             return true
         }
 
-        appendLog("Wireless RP pairing OK — trying lockdown sidecar for loopback…")
+        appendLog("Wireless RP pairing OK â€” trying lockdown sidecar for loopbackâ€¦")
         let code = await Task.detached(priority: .userInitiated) {
             MinimuxerBridge.lockdownSidecarAutopair(mainPath: pairingPath)
         }.value
@@ -234,12 +234,12 @@ enum RestoreSessionPipeline {
         }
         let err = MinimuxerBridge.lastError ?? "code \(code)"
         if code == MinimuxerBridge.autoPairPending {
-            appendLog("Approve Other Devices in Settings → Developer Mode if shown, then tap Hide.")
+            appendLog("Approve Other Devices in Settings â†’ Developer Mode if shown, then tap Hide.")
             return false
         }
         appendLog("Lockdown sidecar: \(err)")
         if isLoopbackLockdownBlockedError(err) {
-            appendLog("Loopback lockdown unavailable — MobileBackup2 uses RPPairing/RSD.")
+            appendLog("Loopback lockdown unavailable â€” MobileBackup2 uses RPPairing/RSD.")
         }
         return await tryWirelessRpRestoreGate(
             appendLog: appendLog,
@@ -259,7 +259,7 @@ enum RestoreSessionPipeline {
     ) async -> Bool {
         if let status = MinimuxerBridge.pairingStatus, status.contains("rp=true") {
             appendLog(
-                "Pair-with-host RP loaded — checking RPPairing/RSD for MobileBackup2 first (same as pymobiledevice3 backup2 --remotepairing)."
+                "Pair-with-host RP loaded â€” checking RPPairing/RSD for MobileBackup2 first (same as pymobiledevice3 backup2 --remotepairing)."
             )
             if await tryWirelessRpRestoreGate(
                 appendLog: appendLog,
@@ -269,7 +269,7 @@ enum RestoreSessionPipeline {
                 appendLog("Restore session OK via RPPairing/RSD (lockdown UniqueDeviceID not required).")
                 return true
             }
-            appendLog("RPPairing pre-check did not connect yet — will still run MobileBackup2 restore.")
+            appendLog("RPPairing pre-check did not connect yet â€” will still run MobileBackup2 restore.")
             return true
         }
         if let path = pairingPath {
@@ -282,7 +282,7 @@ enum RestoreSessionPipeline {
             }
         }
         if skipSlowLockdownProbe {
-            appendLog("Loopback lockdownd unreachable — trying wireless RSD first (skipping ~60s TCP wait).")
+            appendLog("Loopback lockdownd unreachable â€” trying wireless RSD first (skipping ~60s TCP wait).")
             if await tryWirelessRpRestoreGate(
                 appendLog: appendLog,
                 hasLockdownSidecar: hasLockdownSidecar,
@@ -299,7 +299,7 @@ enum RestoreSessionPipeline {
             appendLog("\(detail)")
             let pairingStatus = MinimuxerBridge.pairingStatus ?? ""
             let hasWirelessRp = pairingStatus.contains("rp=true")
-            // Any wireless RP (incl. sidecar + RP) needs LAN RPPairing / RSD — always allow long scan.
+            // Any wireless RP (incl. sidecar + RP) needs LAN RPPairing / RSD â€” always allow long scan.
             if hasWirelessRp {
                 if await tryWirelessRpRestoreGate(
                     appendLog: appendLog,
@@ -317,12 +317,12 @@ enum RestoreSessionPipeline {
                     return true
                 }
             }
-            if hasImportedPlist, BuildInfo.requiresUsbKratiusPairingFile {
-                appendLog("StartSession failed on loopback (legacy iOS). Recording block — see lines above.")
+            if hasImportedPlist, BuildInfo.requiresUsbVToolPairingFile {
+                appendLog("StartSession failed on loopback (legacy iOS). Recording block â€” see lines above.")
             } else if hadPcMergedPlist {
-                appendLog("Old PC pairing failed loopback StartSession — switching to Pair with host on this iPhone.")
+                appendLog("Old PC pairing failed loopback StartSession â€” switching to Pair with host on this iPhone.")
             } else {
-                appendLog("On-device self-pair: approve Settings → Developer Mode → Other Devices if listed, then Retry Start.")
+                appendLog("On-device self-pair: approve Settings â†’ Developer Mode â†’ Other Devices if listed, then Retry Start.")
             }
             return false
         }
@@ -330,17 +330,17 @@ enum RestoreSessionPipeline {
             MinimuxerBridge.deviceUdidFromLockdown
         }.value
         guard let udid, !udid.isEmpty else {
-            appendLog("loopback session not accepted — minimuxer_get_udid empty after minimuxer READY.")
+            appendLog("loopback session not accepted â€” minimuxer_get_udid empty after minimuxer READY.")
             if hasImportedPlist {
                 appendLog("Legacy tier: re-push from Windows or test Hide on iOS 27.2+.")
             } else {
-                appendLog("Approve Settings → Developer Mode → Other Devices if shown, then Retry Start.")
+                appendLog("Approve Settings â†’ Developer Mode â†’ Other Devices if shown, then Retry Start.")
             }
             return false
         }
         appendLog("Lockdown session OK.")
         let tail = udid.count > 8 ? String(udid.suffix(8)) : udid
-        appendLog("Lockdown UniqueDeviceID OK (…\(tail)).")
+        appendLog("Lockdown UniqueDeviceID OK (â€¦\(tail)).")
         return true
     }
 
@@ -351,7 +351,7 @@ enum RestoreSessionPipeline {
             appendLog("Live device FMI edit skipped (disabled in build).")
             return
         }
-        appendLog("── Live device FMI status (on-disk prefs only; server Activation Lock unchanged) ──")
+        appendLog("â”€â”€ Live device FMI status (on-disk prefs only; server Activation Lock unchanged) â”€â”€")
         _ = await Task.detached(priority: .userInitiated) {
             DeviceLiveFMIPatcher.applyOnDevice(log: { msg in
                 Task { @MainActor in appendLog(msg) }
@@ -362,7 +362,7 @@ enum RestoreSessionPipeline {
     @MainActor
     private static func applyLiveDeviceFMIBeforeRestore(appendLog: @escaping (String) -> Void) async {
         await applyLiveDeviceFMIStatus(appendLog: appendLog)
-        appendLog("── Starting MobileBackup2 restore next ──")
+        appendLog("â”€â”€ Starting MobileBackup2 restore next â”€â”€")
     }
 
     static func runMobileBackup2Restore(
@@ -383,18 +383,18 @@ enum RestoreSessionPipeline {
             }
         }
         if let status = MinimuxerBridge.pairingStatus, status.contains("lockdown=false"), status.contains("rp=true") {
-            appendLog("Restore via wireless Remote Pairing (Wi‑Fi + VPN on).")
+            appendLog("Restore via wireless Remote Pairing (Wiâ€‘Fi + VPN on).")
         } else {
-            appendLog("Restore using loopback host \(lockdownHost) (stay on Wi‑Fi, VPN on)")
+            appendLog("Restore using loopback host \(lockdownHost) (stay on Wiâ€‘Fi, VPN on)")
         }
         if BuildInfo.useLiveFMIPlistEdit {
             if BuildInfo.attemptLiveFMIAtHideStart {
-                appendLog("── Live FMI again immediately before MobileBackup2 restore ──")
+                appendLog("â”€â”€ Live FMI again immediately before MobileBackup2 restore â”€â”€")
             }
             await onLiveFMIStarting?()
             await applyLiveDeviceFMIBeforeRestore(appendLog: appendLog)
         } else {
-            appendLog("── Starting MobileBackup2 restore ──")
+            appendLog("â”€â”€ Starting MobileBackup2 restore â”€â”€")
         }
         if MinimuxerBridge.pairingStatus?.contains("rp=true") == true {
             await scanForRPPairingPort(appendLog: appendLog)
@@ -432,8 +432,8 @@ enum RestoreSessionPipeline {
             }
             // Code 11 = loopback lockdownd/RPPairing blocked. Only 27.2+ may retry via RPPairing; legacy iOS must not spin.
             if code == MinimuxerBridge.lockdownLoopbackBlocked {
-                if BuildInfo.requiresUsbKratiusPairingFile {
-                    return (code, err ?? "Loopback pairing blocked on legacy iOS — production Hide requires iOS 27.2+.")
+                if BuildInfo.requiresUsbVToolPairingFile {
+                    return (code, err ?? "Loopback pairing blocked on legacy iOS â€” production Hide requires iOS 27.2+.")
                 }
                 let path = pairingPath
                 let (rpCode, rpErr) = await Task.detached(priority: .userInitiated) {
@@ -472,7 +472,7 @@ enum RestoreSessionPipeline {
         }
         return (
             MinimuxerBridge.autoPairPending,
-            "Timed out — approve trust under Settings → Developer Mode → Other Devices, then tap Start again."
+            "Timed out â€” approve trust under Settings â†’ Developer Mode â†’ Other Devices, then tap Start again."
         )
     }
 
@@ -484,7 +484,7 @@ enum RestoreSessionPipeline {
         }.value
 
         if code == 0 {
-            appendLog("Wireless Lockdown (Wi‑Fi debugging) enabled for loopback restore.")
+            appendLog("Wireless Lockdown (Wiâ€‘Fi debugging) enabled for loopback restore.")
         } else {
             appendLog("Wireless Lockdown optional step: \(err ?? "code \(code)")")
         }

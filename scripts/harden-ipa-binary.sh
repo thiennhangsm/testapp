@@ -2,7 +2,7 @@
 # Strip debug symbols and verify secrets are not present as cleartext in the shipped binary.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-BIN="${1:-$ROOT/dist-ci/Payload/KratiusProc.app/KratiusProc}"
+BIN="${1:-$ROOT/dist-ci/Payload/VToolProc.app/VToolProc}"
 MARKERS="${ROOT}/scripts/.ipa-leak-markers.txt"
 
 if [[ ! -f "$BIN" ]]; then

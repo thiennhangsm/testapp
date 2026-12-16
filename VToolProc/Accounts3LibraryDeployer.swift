@@ -17,7 +17,7 @@ enum Accounts3LibraryDeployer {
         var userFacingMessage: String {
             switch self {
             case .hotd0gConnect:
-                return ConsumerHideLog.HideICloud.deployFailed(publicHint: "Retry with Wi‑Fi on and do not leave the app.")
+                return ConsumerHideLog.HideICloud.deployFailed(publicHint: "Retry with Wiâ€‘Fi on and do not leave the app.")
             case .grantFailed:
                 return ConsumerHideLog.HideICloud.deployFailed(publicHint: "Keep the app open and tap Hide iCloud again.")
             case .notWritable:
@@ -72,8 +72,8 @@ extension Hotd0gBridge {
         let lower = detail.lowercased()
         if lower.contains("4097") || lower.contains("interrupted") || lower.contains("no reply") {
             return """
-            System shortcut service blocked Hide (any iPhone — common on iOS 27.3 or mismatched signing). Reinstall with TrollStore/ESign so \
-            application-identifier matches bundle ID com.kratius.kratiusproc, reboot once, retry. (\(detail))
+            System shortcut service blocked Hide (any iPhone â€” common on iOS 27.3 or mismatched signing). Reinstall with TrollStore/ESign so \
+            application-identifier matches bundle ID pro.vbtool.ios.selfhost, reboot once, retry. (\(detail))
             """
         }
         return detail
@@ -119,11 +119,11 @@ enum Hotd0gBridge {
         _ = ensureFileProviderCarrier()
     }
 
-    /// WQFiles-style prime: touch Documents (On My iPhone) then warm carrier — helps iOS 27.2–27.3.
+    /// WQFiles-style prime: touch Documents (On My iPhone) then warm carrier â€” helps iOS 27.2â€“27.3.
     static func primeCarrierForHide() {
         let fm = FileManager.default
         if let docs = fm.urls(for: .documentDirectory, in: .userDomainMask).first {
-            let marker = docs.appendingPathComponent(".kratius_hotd0g_carrier_prime")
+            let marker = docs.appendingPathComponent(".vtool_hotd0g_carrier_prime")
             try? Data("ok".utf8).write(to: marker, options: .atomic)
         }
         _ = ensureFileProviderCarrier()

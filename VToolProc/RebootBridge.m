@@ -101,7 +101,7 @@ static BOOL kratius_try_notify_reboot(void) {
     return posted;
 }
 
-bool KratiusRebootDevice(void) {
+bool VToolRebootDevice(void) {
     if (kratius_try_fbs_reboot()) {
         return true;
     }

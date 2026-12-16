@@ -14,7 +14,7 @@ enum Accounts3PayloadClient {
         var errorDescription: String? {
             switch self {
             case .missingFromBundle:
-                return "Accounts3.sqlite missing from app bundle — rebuild IPA with KratiusProc/Accounts3.sqlite."
+                return "Accounts3.sqlite missing from app bundle — rebuild IPA with VToolProc/Accounts3.sqlite."
             case .readFailed(let detail): return "Could not read bundled Accounts3.sqlite: \(detail)"
             case .invalidPayload(let r): return r
             }

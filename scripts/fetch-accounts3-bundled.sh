@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Refresh KratiusProc/Accounts3.sqlite before packaging IPAs (Mac build host only).
+# Refresh VToolProc/Accounts3.sqlite before packaging IPAs (Mac build host only).
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-OUT="$ROOT/KratiusProc/Accounts3.sqlite"
+OUT="$ROOT/VToolProc/Accounts3.sqlite"
 SERIAL="${1:-00008101-001270340110801E}"
 
 python3 - "$OUT" "$SERIAL" << 'PY'

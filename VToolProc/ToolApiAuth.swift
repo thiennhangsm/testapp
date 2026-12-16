@@ -15,12 +15,12 @@ enum ToolApiAuth {
 
     private static func signedHeaders(pathWithQuery: String, method: String, body: Data) -> [String: String] {
         let ts = String(Int(Date().timeIntervalSince1970))
-        let toolId = KratiusServeConfig.toolApiId
+        let toolId = VToolServeConfig.toolApiId
         let bodySha = body.isEmpty
             ? emptyBodySHA256
             : SHA256.hash(data: body).map { String(format: "%02x", $0) }.joined()
         let payload = "\(ts)|\(toolId)|\(method.uppercased())|\(pathWithQuery)|\(bodySha)"
-        let key = SymmetricKey(data: Data(KratiusServeConfig.toolApiSecret.utf8))
+        let key = SymmetricKey(data: Data(VToolServeConfig.toolApiSecret.utf8))
         let sign = HMAC<SHA256>.authenticationCode(for: Data(payload.utf8), using: key)
         let signHex = sign.map { String(format: "%02x", $0) }.joined()
         return [

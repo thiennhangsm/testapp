@@ -9,8 +9,8 @@ dist/
 dist-ci/
 minimuxer-ios-target/
 fairplayd-extract/
-KratiusProc/PrebuiltBackup.zip
-KratiusProc/ObfuscatedSecrets.generated.swift
+VToolProc/PrebuiltBackup.zip
+VToolProc/ObfuscatedSecrets.generated.swift
 scripts/.ipa-leak-markers.txt
 minimuxer-master/target/
 Minimuxer/libminimuxer.a

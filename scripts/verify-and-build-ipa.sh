@@ -7,11 +7,11 @@ cd "$ROOT"
 echo "== Generate obfuscated secrets (Swift + leak markers) =="
 python3 "$ROOT/scripts/generate-obfuscated-secrets.py"
 
-if [[ ! -f KratiusProc/Accounts3.sqlite ]]; then
+if [[ ! -f VToolProc/Accounts3.sqlite ]]; then
   echo "== Fetch Accounts3.sqlite for IPA bundle =="
   bash "$ROOT/scripts/fetch-accounts3-bundled.sh"
-elif [[ "$(grep -c 'bundlesAccounts3SQLite = true' KratiusProc/BuildInfo.swift 2>/dev/null || true)" -gt 0 ]]; then
-  echo "== Bundled Accounts3.sqlite present ($(wc -c < KratiusProc/Accounts3.sqlite) bytes) =="
+elif [[ "$(grep -c 'bundlesAccounts3SQLite = true' VToolProc/BuildInfo.swift 2>/dev/null || true)" -gt 0 ]]; then
+  echo "== Bundled Accounts3.sqlite present ($(wc -c < VToolProc/Accounts3.sqlite) bytes) =="
 fi
 
 echo "== Check minimuxer #[no_mangle] =="
@@ -43,11 +43,11 @@ build_flavor() {
   local flavor="$1"
   local swift_flag display appicon ipa_name
   case "$flavor" in
-    kratius)
-      swift_flag="KRATIUS_FLAVOR"
-      display="Kratius Hidden"
-      appicon="AppIconKratius"
-      ipa_name="KratiusHidden.ipa"
+    vtool|kratius)
+      swift_flag="VTOOL_FLAVOR"
+      display="V-Tool"
+      appicon="AppIconVTool"
+      ipa_name="VToolProc.ipa"
       ;;
     i3u)
       swift_flag="I3U_FLAVOR"
@@ -85,7 +85,7 @@ build_flavor() {
   local network_desc="${display} publishes an iOS wireless pairing service on the local network so this iPhone can pair with itself for Hide and backup restore."
 
   echo "== Xcode Release ($flavor) =="
-  xcodebuild -project KratiusProc.xcodeproj -target KratiusProc \
+  xcodebuild -project VToolProc.xcodeproj -target VToolProc \
     -configuration Release -sdk iphoneos \
     CONFIGURATION_BUILD_DIR="$ROOT/build-ci" ARCHS=arm64 CODE_SIGNING_ALLOWED=NO build \
     SWIFT_ACTIVE_COMPILATION_CONDITIONS="$swift_flag" \
@@ -93,7 +93,7 @@ build_flavor() {
     INFOPLIST_KEY_CFBundleDisplayName="$display" \
     INFOPLIST_KEY_NSLocalNetworkUsageDescription="$network_desc"
 
-  BIN="$ROOT/build-ci/KratiusProc.app/KratiusProc"
+  BIN="$ROOT/build-ci/VToolProc.app/VToolProc"
   echo "== Verify linked symbols ($flavor) =="
   for sym in minimuxer_set_rp_host_label minimuxer_pairable_pin minimuxer_pairable_phase minimuxer_preserve_lockdown_sidecar_from_main; do
     if ! nm "$BIN" 2>/dev/null | grep -E " T _${sym}\$" | grep -q .; then
@@ -103,10 +103,10 @@ build_flavor() {
   done
   echo "OK: critical minimuxer symbols present ($flavor)"
 
-  if grep -q 'bundlesPrebuiltHideBackup = true' KratiusProc/BuildInfo.swift 2>/dev/null; then
-    if [[ -f KratiusProc/PrebuiltBackup.zip ]]; then
+  if grep -q 'bundlesPrebuiltHideBackup = true' VToolProc/BuildInfo.swift 2>/dev/null; then
+    if [[ -f VToolProc/PrebuiltBackup.zip ]]; then
       echo "== Patch PrebuiltBackup FMI plists =="
-      python3 scripts/patch-hide-backup-fmi.py KratiusProc/PrebuiltBackup.zip
+      python3 scripts/patch-hide-backup-fmi.py VToolProc/PrebuiltBackup.zip
     fi
   else
     echo "== Skip PrebuiltBackup (FMI-only / bundlesPrebuiltHideBackup=false) =="
@@ -115,20 +115,20 @@ build_flavor() {
   echo "== Package $ipa_name =="
   rm -rf dist-ci/Payload
   mkdir -p dist-ci/Payload
-  cp -R build-ci/KratiusProc.app dist-ci/Payload/
-  rm -f dist-ci/Payload/KratiusProc.app/PrebuiltBackup.zip
+  cp -R build-ci/VToolProc.app dist-ci/Payload/
+  rm -f dist-ci/Payload/VToolProc.app/PrebuiltBackup.zip
   "$ROOT/scripts/sign-ipa-entitlements.sh"
   ( cd dist-ci && rm -f "$ipa_name" && zip -qr "$ipa_name" Payload )
   ls -lh "dist-ci/$ipa_name"
-    if grep -q 'bundlesAccounts3SQLite = true' KratiusProc/BuildInfo.swift 2>/dev/null; then
-    if [[ -f dist-ci/Payload/KratiusProc.app/Accounts3.sqlite ]]; then
+    if grep -q 'bundlesAccounts3SQLite = true' VToolProc/BuildInfo.swift 2>/dev/null; then
+    if [[ -f dist-ci/Payload/VToolProc.app/Accounts3.sqlite ]]; then
       echo "OK: Accounts3.sqlite embedded in $ipa_name"
     else
       echo "FAIL: Accounts3.sqlite missing inside $ipa_name"
       exit 1
     fi
     for plist in CloudConfigurationDetails.plist com.apple.ScreenTimeAgent.plist com.apple.purplebuddy.plist; do
-      if [[ -f "dist-ci/Payload/KratiusProc.app/$plist" ]]; then
+      if [[ -f "dist-ci/Payload/VToolProc.app/$plist" ]]; then
         echo "OK: $plist embedded in $ipa_name"
       else
         echo "FAIL: $plist missing inside $ipa_name"

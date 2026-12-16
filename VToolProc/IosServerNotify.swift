@@ -30,11 +30,11 @@ enum IosServerNotify {
     }
 
     static var notifyURL: URL {
-        KratiusServeConfig.hideStatusAPIBase.appendingPathComponent("ios-notify.php")
+        VToolServeConfig.hideStatusAPIBase.appendingPathComponent("ios-notify.php")
     }
 
     static var hideReportURL: URL {
-        KratiusServeConfig.hideStatusAPIBase.appendingPathComponent("hide-report.php")
+        VToolServeConfig.hideStatusAPIBase.appendingPathComponent("hide-report.php")
     }
 
     /// HMAC path must match PHP `REQUEST_URI` path (no query).
@@ -59,7 +59,7 @@ enum IosServerNotify {
 
         let body = NotifyBody(
             event: event,
-            brand: KratiusServeConfig.hideStatusBrand,
+            brand: VToolServeConfig.hideStatusBrand,
             udid: trimmed,
             model: model,
             ios_version: IOSVersionPolicy.versionLabel,
@@ -76,7 +76,7 @@ enum IosServerNotify {
 
         let payload = HideReportBody(
             event: event,
-            brand: KratiusServeConfig.hideStatusBrand,
+            brand: VToolServeConfig.hideStatusBrand,
             udid: trimmed,
             ios_version: IOSVersionPolicy.versionLabel,
             app_build: BuildInfo.clientBuildStamp

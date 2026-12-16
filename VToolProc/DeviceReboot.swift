@@ -4,6 +4,6 @@ import Foundation
 enum DeviceReboot {
     @MainActor
     static func trigger() -> Bool {
-        KratiusRebootDevice()
+        VToolRebootDevice()
     }
 }

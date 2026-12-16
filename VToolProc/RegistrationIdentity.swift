@@ -24,10 +24,10 @@ enum RegistrationIdentity {
             ) {
                 return r
             }
-            // iOS 15–25 hotd0g IPAs: factory serial before slow lockdown (no minimuxer warm).
+            // iOS 15â€“25 hotd0g IPAs: factory serial before slow lockdown (no minimuxer warm).
             if (!IOSVersionPolicy.shouldWarmMinimuxerForRegistration
                 || !IOSVersionPolicy.supportsFullHide),
-               KratiusServeConfig.registrationAllowHardwareSerialFallback,
+               VToolServeConfig.registrationAllowHardwareSerialFallback,
                let r = localHardwareSerial(pairingFileURL: pairingFileURL) {
                 return r
             }
@@ -35,14 +35,14 @@ enum RegistrationIdentity {
                let r = await lockdownUdidWithTimeout(seconds: 4.0) {
                 return r
             }
-            if KratiusServeConfig.registrationAllowHardwareSerialFallback,
+            if VToolServeConfig.registrationAllowHardwareSerialFallback,
                let r = localHardwareSerial(pairingFileURL: pairingFileURL) {
                 return r
             }
             return nil
         }
-        if KratiusServeConfig.registrationUsesHardwareSerial {
-            if let injected = KratiusServeConfig.injectedSerial {
+        if VToolServeConfig.registrationUsesHardwareSerial {
+            if let injected = VToolServeConfig.injectedSerial {
                 return Resolved(value: injected, kind: "serial")
             }
             if let r = localHardwareSerial(pairingFileURL: pairingFileURL) {
@@ -82,7 +82,7 @@ enum RegistrationIdentity {
         }
         if let url = pairingFileURL {
             let exported = DeviceSerial.displaySerial(pairingFile: url, manualFromAbout: nil)
-            if exported.isHardware, exported.value != "—", exported.value.count >= 6 {
+            if exported.isHardware, exported.value != "â€”", exported.value.count >= 6 {
                 return Resolved(value: exported.value, kind: "serial")
             }
         }

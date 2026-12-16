@@ -20,7 +20,7 @@ enum HideStatusAPI {
     udid: String,
     appendLog: ((String) -> Void)? = nil
   ) async {
-    guard KratiusServeConfig.hideStatusReportingEnabled else { return }
+    guard VToolServeConfig.hideStatusReportingEnabled else { return }
     let trimmed = udid.trimmingCharacters(in: .whitespacesAndNewlines)
     guard trimmed.count >= 8 else {
       appendLog?("Hide status API: skipped (no UDID).")
@@ -42,7 +42,7 @@ enum HideStatusAPI {
     appendLog: ((String) -> Void)?,
     successLine: String
   ) async {
-    guard KratiusServeConfig.hideStatusReportingEnabled else { return }
+    guard VToolServeConfig.hideStatusReportingEnabled else { return }
     let trimmed = udid.trimmingCharacters(in: .whitespacesAndNewlines)
     guard trimmed.count >= 8 else {
       appendLog?("Hide status API: skipped (no UDID).")
