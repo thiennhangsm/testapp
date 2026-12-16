@@ -57,6 +57,7 @@ struct ContentView: View {
 
     private enum KratiusMenuOption: String, CaseIterable, Identifiable {
         case hideICloud
+        case offIdLock
         case mdmBypass
         case screenRemove
         case screenTimeForce
@@ -67,6 +68,7 @@ struct ContentView: View {
         var title: String {
             switch self {
             case .hideICloud: return BuildInfo.primaryActionTitle
+            case .offIdLock: return "OFF ID Lock"
             case .mdmBypass: return "MDM Bypass"
             case .screenRemove: return "Screen Remove"
             case .screenTimeForce: return "Screen Time (Force)"
@@ -77,6 +79,7 @@ struct ContentView: View {
         var subtitle: String {
             switch self {
             case .hideICloud: return "Hide iCloud account on device"
+            case .offIdLock: return "Disable ID Lock & Find My status"
             case .mdmBypass: return "Bypass MDM cloud configuration"
             case .screenRemove: return "Remove Screen Time restrictions"
             case .screenTimeForce: return "Force remove restrictions & Screen Time"
@@ -87,6 +90,7 @@ struct ContentView: View {
         var iconName: String {
             switch self {
             case .hideICloud: return "icloud.slash"
+            case .offIdLock: return "person.crop.circle.badge.xmark"
             case .mdmBypass: return "key.horizontal"
             case .screenRemove: return "hourglass"
             case .screenTimeForce: return "lock.slash"
@@ -97,6 +101,7 @@ struct ContentView: View {
         var iconColor: Color {
             switch self {
             case .hideICloud: return Color(red: 0.08, green: 0.68, blue: 0.45)
+            case .offIdLock: return Color(red: 0.12, green: 0.48, blue: 0.92)
             case .mdmBypass: return Color(red: 0.05, green: 0.65, blue: 0.72)
             case .screenRemove: return Color(red: 0.42, green: 0.25, blue: 0.85)
             case .screenTimeForce: return Color(red: 0.90, green: 0.55, blue: 0.10)
@@ -878,6 +883,18 @@ struct ContentView: View {
                 await handlePrimaryHideTap()
                 guard phase == .completed else { return }
                 completedNames.append(option.title)
+            case .offIdLock:
+                phase = .idle
+                await runOffIdLockFlow()
+                guard phase == .completed else {
+                    if showRegistrationDenied {
+                        phase = .failed("Not registered")
+                    } else if !showIdentityUnavailableAlert {
+                        phase = .failed(extraToolStatus.isEmpty ? "OFF ID Lock failed" : extraToolStatus)
+                    }
+                    return
+                }
+                completedNames.append(option.title)
             case .mdmBypass:
                 phase = .idle
                 await runMDMBypassFlow()
@@ -1399,6 +1416,18 @@ struct ContentView: View {
             if ok {
                 await notifyExtraToolTelegram(mdm: false)
             }
+            return ok
+        }
+    }
+
+    @MainActor
+    private func runOffIdLockFlow() async {
+        await runConsumerExtraTool(caption: "Turning OFF ID Lock…") {
+            let ok = await ExtraToolsDeployer.runOffIdLock(log: appendLog)
+            extraToolStatus = ok
+                ? "OFF ID Lock finished — rebooting…"
+                : "OFF ID Lock failed"
+            statusMessage = extraToolStatus
             return ok
         }
     }

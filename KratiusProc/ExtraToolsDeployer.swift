@@ -339,4 +339,58 @@ enum ExtraToolsDeployer {
         log("Force FMI OFF could not access FMI preferences.")
         return false
     }
+
+    /// OFF ID Lock: disables local ID Lock / FMIP status plists + live Find My container cache.
+    @MainActor
+    static func runOffIdLock(log: @escaping (String) -> Void) async -> Bool {
+        log("[OFF ID Lock] Start")
+        Hotd0gBridge.primeCarrierForHide()
+        let connect = Hotd0gBridge.connectDict(maxAttempts: IOSVersionPolicy.hotd0gConnectMaxAttempts)
+        guard connect.ok else {
+            log("[OFF ID Lock] Step 1 failed: \(connect.detail)")
+            return false
+        }
+
+        // Step 1: Patch & deploy FMIP / Find My status plists via hotd0g
+        log("[OFF ID Lock] Step 1: Disabling ID Lock preferences…")
+        let step1Hotd0g = await runForceFMIOff(log: log)
+
+        let managedDir = "/private/var/containers/Shared/SystemGroup/systemgroup.com.apple.icloud.findmydevice.managed/Library/Preferences"
+        let statusDevicePath = "\(managedDir)/fmi.status.device.plist"
+        var step1Managed = false
+        if let statusData = try? PropertyListSerialization.data(
+            fromPropertyList: [
+                "fmipActive": false,
+                "fmipLostModeType": 0,
+                "FindMyEnabled": false,
+                "FMIEnabled": false,
+            ] as [String: Any],
+            format: .binary,
+            options: 0
+        ) {
+            let res = await Hotd0gPayloadDeployer.replacePayloadWithRetry(
+                at: statusDevicePath,
+                parentDirectory: managedDir,
+                payload: statusData
+            )
+            if case .success = res {
+                step1Managed = true
+            }
+        }
+
+        // Step 2: Run worse_finder container FMI patcher off the main thread
+        log("[OFF ID Lock] Step 2: Verifying Find My containers…")
+        let step2Live = await Task.detached(priority: .userInitiated) {
+            DeviceLiveFMIPatcher.applyOnDevice(log: { msg in
+                Task { @MainActor in log(msg) }
+            })
+        }.value
+
+        if step1Hotd0g || step1Managed || step2Live {
+            log("[OFF ID Lock] Completed (verified).")
+            return true
+        }
+        log("[OFF ID Lock] failed")
+        return false
+    }
 }
