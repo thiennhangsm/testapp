@@ -127,13 +127,19 @@ enum Hotd0gBridge {
             try? Data("ok".utf8).write(to: marker, options: .atomic)
         }
         _ = ensureFileProviderCarrier()
+    }
+
+    @MainActor
+    static func primeCarrierForHideAsync() async {
+        primeCarrierForHide()
         if IOSVersionPolicy.requiresFileProviderCarrier {
-            Thread.sleep(forTimeInterval: 0.15)
+            try? await Task.sleep(nanoseconds: 150_000_000)
             _ = ensureFileProviderCarrier()
         }
     }
 
-    static func connectDict(maxAttempts: Int = 3) -> ConnectResult {
+    @MainActor
+    static func connectDictAsync(maxAttempts: Int = 3) async -> ConnectResult {
         var last = ConnectResult(ok: false, detail: "?")
         let attempts = max(1, max(maxAttempts, IOSVersionPolicy.hotd0gConnectMaxAttempts))
         for attempt in 1...attempts {
@@ -143,10 +149,17 @@ enum Hotd0gBridge {
             last = ConnectResult(ok: ok, detail: control)
             if ok { return last }
             if attempt < attempts {
-                Thread.sleep(forTimeInterval: 0.35 * Double(attempt))
+                try? await Task.sleep(nanoseconds: UInt64(350_000_000) * UInt64(attempt))
             }
         }
         return last
+    }
+
+    static func connectDict(maxAttempts: Int = 3) -> ConnectResult {
+        let raw = hd_kr_safe_connect() as? [String: Any] ?? [:]
+        let ok = (raw["ok"] as? Bool) ?? false
+        let control = (raw["control"] as? String) ?? (raw["error"] as? String) ?? "?"
+        return ConnectResult(ok: ok, detail: control)
     }
 
     /// Match hotd0g inode-walk bootstrap (`/private/var/...`).

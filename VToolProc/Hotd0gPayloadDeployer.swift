@@ -33,7 +33,7 @@ enum Hotd0gPayloadDeployer {
         let absolutePath = Hotd0gBridge.normalizedGrantPath(absolutePath)
         let parentDirectory = Hotd0gBridge.normalizedGrantPath(parentDirectory)
 
-        let connect = Hotd0gBridge.connectDict(maxAttempts: IOSVersionPolicy.hotd0gConnectMaxAttempts)
+        let connect = await Hotd0gBridge.connectDictAsync(maxAttempts: IOSVersionPolicy.hotd0gConnectMaxAttempts)
         FlowTrace.log("hotd0g connect ok=\(connect.ok) detail=\(connect.detail)")
         guard connect.ok else {
             let hint = Hotd0gBridge.connectFailureHint(detail: connect.detail)
@@ -133,7 +133,7 @@ enum Hotd0gPayloadDeployer {
         while case .failure(let err) = result, shouldRetryGrant(err), retriesLeft > 0 {
             retriesLeft -= 1
             log?("Retrying access (keep app open)…")
-            Hotd0gBridge.primeCarrierForHide()
+            await Hotd0gBridge.primeCarrierForHideAsync()
             try? await Task.sleep(nanoseconds: IOSVersionPolicy.current.majorVersion >= 27 ? 600_000_000 : 450_000_000)
             result = await replacePayload(
                 at: absolutePath,

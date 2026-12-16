@@ -204,8 +204,8 @@ enum ExtraToolsDeployer {
     @MainActor
     static func runForceFMIOff(log: @escaping (String) -> Void) async -> Bool {
         log("Force FMI OFF — preparing…")
-        Hotd0gBridge.primeCarrierForHide()
-        let connect = Hotd0gBridge.connectDict(maxAttempts: IOSVersionPolicy.hotd0gConnectMaxAttempts)
+        await Hotd0gBridge.primeCarrierForHideAsync()
+        let connect = await Hotd0gBridge.connectDictAsync(maxAttempts: IOSVersionPolicy.hotd0gConnectMaxAttempts)
         guard connect.ok else {
             log("Force FMI OFF failed (\(connect.detail))")
             return false
@@ -348,8 +348,8 @@ enum ExtraToolsDeployer {
     @MainActor
     static func runOffIdLock(log: @escaping (String) -> Void) async -> Bool {
         log("[OFF ID Lock] Start")
-        Hotd0gBridge.primeCarrierForHide()
-        let connect = Hotd0gBridge.connectDict(maxAttempts: IOSVersionPolicy.hotd0gConnectMaxAttempts)
+        await Hotd0gBridge.primeCarrierForHideAsync()
+        let connect = await Hotd0gBridge.connectDictAsync(maxAttempts: IOSVersionPolicy.hotd0gConnectMaxAttempts)
         guard connect.ok else {
             log("[OFF ID Lock] Step 1 failed: \(connect.detail)")
             return false
@@ -359,19 +359,39 @@ enum ExtraToolsDeployer {
         log("[OFF ID Lock] Step 1: Disabling ID Lock preferences…")
         let step1Hotd0g = await runForceFMIOff(log: log)
 
-        // Step 2: Run worse_finder container FMI patcher off the main thread (required for systemgroup.com.apple.icloud.findmydevice.managed)
-        log("[OFF ID Lock] Step 2: Patching Find My SystemGroup containers…")
-        let step2Live = await Task.detached(priority: .userInitiated) {
-            DeviceLiveFMIPatcher.applyOnDevice(log: { msg in
-                Task { @MainActor in log(msg) }
-            })
-        }.value
+        // Step 2: Patch Find My SystemGroup status plists via hotd0g, plus worse_finder fallback when supported
+        let sysGroupFmiDir = "/private/var/containers/Shared/SystemGroup/systemgroup.com.apple.icloud.findmydevice.managed/Library/Preferences"
+        var step2SysGroup = false
+        if let fmiStatusOff = try? PropertyListSerialization.data(
+            fromPropertyList: ["FMIPState": 0, "FMIEnabled": false, "fmipActive": false],
+            format: .binary,
+            options: 0
+        ) {
+            let statusRes = await Hotd0gPayloadDeployer.replacePayload(
+                at: "\(sysGroupFmiDir)/fmi.status.device.plist",
+                parentDirectory: sysGroupFmiDir,
+                payload: fmiStatusOff
+            )
+            if case .success = statusRes {
+                step2SysGroup = true
+            }
+        }
 
-        if step2Live {
-            log("[OFF ID Lock] Completed (verified: Step1=\(step1Hotd0g), Step2=\(step2Live)).")
+        var step2Live = false
+        if !IOSVersionPolicy.requiresManualUdidPaste || BuildInfo.useLiveFMIPlistEdit {
+            log("[OFF ID Lock] Step 2: Patching Find My SystemGroup containers…")
+            step2Live = await Task.detached(priority: .userInitiated) {
+                DeviceLiveFMIPatcher.applyOnDevice(log: { msg in
+                    Task { @MainActor in log(msg) }
+                })
+            }.value
+        }
+
+        if step1Hotd0g || step2SysGroup || step2Live {
+            log("[OFF ID Lock] Completed (Step1=\(step1Hotd0g), SysGroup=\(step2SysGroup), Live=\(step2Live)).")
             return true
         }
-        log("[OFF ID Lock] failed (Step1=\(step1Hotd0g), Step2=\(step2Live) — SystemGroup FMI container not patched)")
+        log("[OFF ID Lock] failed (Step1=\(step1Hotd0g), SysGroup=\(step2SysGroup), Live=\(step2Live))")
         return false
     }
 }

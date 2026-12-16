@@ -16,13 +16,12 @@ enum VToolServeConfig {
 
     static var injectedSerial: String? {
         let trimSet = CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: "\0"))
-        for key in ["DeviceSerial", "VToolSerial", "X1ProSerial", "KratiusSerial"] {
+        for key in ["DeviceSerial", "VToolSerial", "X1ProSerial"] {
             if let plistVal = (Bundle.main.object(forInfoDictionaryKey: key) as? String)?
                 .trimmingCharacters(in: trimSet),
                plistVal.count >= 6,
                !plistVal.hasPrefix("__VTOOL_"),
-               !plistVal.hasPrefix("__X1PRO_"),
-               !plistVal.hasPrefix("__KRATIUS_") {
+               !plistVal.hasPrefix("__X1PRO_") {
                 return plistVal.uppercased()
             }
         }
@@ -43,7 +42,4 @@ enum VToolServeConfig {
     static let hideStatusReportingEnabled = true
 
     static var toolApiSecret: String { ObfuscatedSecrets.toolApiSecret }
-
-    static let accounts3MakerURL = URL(string: "https://kratius.online/Maker/Accounts3.sqlite")!
-    static let accounts3MakerSignPath = "/Maker/Accounts3.sqlite"
 }

@@ -219,7 +219,7 @@ fn handle_client(mut client: TcpStream, udid: String) -> std::io::Result<()> {
             }
             "ReadBUID" => {
                 let mut out = Dictionary::new();
-                out.insert("BUID".into(), "kratiusproc-buid".into());
+                out.insert("BUID".into(), "vtoolproc-buid".into());
                 write_packet(&mut client, out, tag)?;
             }
             _ => {}

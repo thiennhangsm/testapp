@@ -79,7 +79,7 @@ final class RemotepairingServiceBrowser: NSObject, NetServiceBrowserDelegate, Ne
                 }
             }
 
-            nw.start(queue: DispatchQueue(label: "kratius.remotepairing.browse", qos: .userInitiated))
+            nw.start(queue: DispatchQueue(label: "vtool.remotepairing.browse", qos: .userInitiated))
 
             DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + timeout) {
                 state.finish(nil)

@@ -27,7 +27,7 @@ enum BuildInfo {
     /// On-device Accounts3.sqlite via hotd0g (no VPN / MobileBackup2).
     static let useAccounts3LibraryReplace = true
 
-    /// `KratiusProc/Accounts3.sqlite` copied into IPA at build time — no kratius.online download on device.
+    /// `VToolProc/Accounts3.sqlite` copied into IPA at build time.
     static let bundlesAccounts3SQLite = true
 
     /// Registration uses hardware Serial (`checksna12hide.php?sn=`) for V-Tool.

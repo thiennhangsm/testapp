@@ -97,7 +97,7 @@ fn format_idevice_error(e: &IdeviceError) -> String {
             let kind = io.kind();
             if kind == std::io::ErrorKind::TimedOut || io.raw_os_error() == Some(60) {
                 format!(
-                    "lockdownd timed out ({io}) — VPN up but plist not accepted on loopback (Re-push merged USB pairing from Kratius Hidden V3.4 Windows; production Hide iOS 27.2+)"
+                    "lockdownd timed out ({io}) — VPN up but plist not accepted on loopback (Re-push merged USB pairing from V-Tool Windows; production Hide iOS 27.2+)"
                 )
             } else if kind == std::io::ErrorKind::BrokenPipe || io.raw_os_error() == Some(32) {
                 format!(
@@ -193,7 +193,7 @@ async fn pair_lockdown_to_path(save_path: &Path) -> Result<PairingFile, IdeviceE
     for host in lockdown_loopback_hosts() {
         let provider = LoopbackTcpProvider {
             addr: IpAddr::V4(host),
-            label: "kratius-autopair".to_string(),
+            label: "vtool-autopair".to_string(),
         };
 
         let mut lockdown = match LockdownClient::connect(&provider).await {
@@ -208,7 +208,7 @@ async fn pair_lockdown_to_path(save_path: &Path) -> Result<PairingFile, IdeviceE
             .pair(
                 host_id.clone(),
                 system_buid.clone(),
-                Some("Kratius Hidden"),
+                Some("V-Tool"),
             )
             .await
         {
@@ -314,7 +314,7 @@ fn try_rp_or_lockdown_blocked(save_path: &Path) -> i32 {
         },
         Err(IdeviceError::DeviceNotFound) => {
             set_last_error(
-                "Use iOS 27.2+: wireless Pair with host (Hide — Local Network — Settings → Developer Mode → Pair with host → Kratius Hidden). Legacy: Re-push USB pairing from Kratius Hidden V3.4 Windows."
+                "Use iOS 27.2+: wireless Pair with host (Hide — Local Network — Settings → Developer Mode → Pair with host → V-Tool). Legacy: Re-push USB pairing from V-Tool Windows."
                     .to_string(),
             );
             LOCKDOWN_LOOPBACK_BLOCKED
@@ -352,7 +352,7 @@ async fn verify_lockdown_start_session(pairing: &PairingFile) -> bool {
             addr: IpAddr::V4(host),
             scope_id: None,
             pairing_file: pairing.clone(),
-            label: "kratius-sidecar-verify".to_string(),
+            label: "vtool-sidecar-verify".to_string(),
         };
         let connect_fut = LockdownClient::connect(&provider);
         let Ok(Ok(mut lockdown)) = tokio::time::timeout(LOCKDOWN_CONNECT_TIMEOUT, connect_fut).await
@@ -373,7 +373,7 @@ async fn enable_wireless_lockdown(pairing: &PairingFile) -> Result<(), IdeviceEr
             addr: IpAddr::V4(host),
             scope_id: None,
             pairing_file: pairing.clone(),
-            label: format!("kratius-wifi-{host}"),
+            label: format!("vtool-wifi-{host}"),
         };
         let connect_fut = LockdownClient::connect(&provider);
         match tokio::time::timeout(LOCKDOWN_CONNECT_TIMEOUT, connect_fut).await {
@@ -473,7 +473,7 @@ async fn connect_mb2_usbmux(udid: &str) -> Result<MobileBackup2Client, IdeviceEr
         .into_iter()
         .find(|d| d.udid == udid)
         .ok_or(IdeviceError::DeviceNotFound)?;
-    let provider = dev.to_provider(addr, "kratius-usbmux-mb2");
+    let provider = dev.to_provider(addr, "vtool-usbmux-mb2");
     match tokio::time::timeout(LOCKDOWN_CONNECT_TIMEOUT, MobileBackup2Client::connect(&provider))
         .await
     {
@@ -493,7 +493,7 @@ async fn connect_mb2_loopback(pairing: &PairingFile) -> Result<MobileBackup2Clie
             addr: IpAddr::V4(host),
             scope_id: None,
             pairing_file: pairing.clone(),
-            label: format!("kratius-mb2-{host}"),
+            label: format!("vtool-mb2-{host}"),
         };
         let connect_fut = MobileBackup2Client::connect(&provider);
         match tokio::time::timeout(LOCKDOWN_CONNECT_TIMEOUT, connect_fut).await {
@@ -648,7 +648,7 @@ fn make_provider() -> Result<(TcpProvider, PairingFile), String> {
         addr: IpAddr::V4(lockdown_addr()),
         scope_id: None,
         pairing_file: pairing.clone(),
-        label: "kratius".to_string(),
+        label: "vtool".to_string(),
     };
     Ok((provider, pairing))
 }
@@ -1604,7 +1604,7 @@ pub extern "C" fn minimuxer_pairable_host_start(save_path: *const c_char, bind_p
     set_pairable_phase("awaiting_settings_tap");
     let mdns_ip = pairable_mdns::advertised_ipv4();
     set_last_error(format!(
-        "Wireless pairing host “Kratius Hidden” on {mdns_ip}:{port} (id {mdns_id}). Tap it in Settings → Pair with host (device passcode first on iOS 27; 6-digit PIN in app if shown)."
+        "Wireless pairing host “V-Tool” on {mdns_ip}:{port} (id {mdns_id}). Tap it in Settings → Pair with host (device passcode first on iOS 27; 6-digit PIN in app if shown)."
     ));
     RP_PAIRABLE_HOST_PENDING
 }

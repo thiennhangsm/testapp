@@ -236,7 +236,7 @@ enum VToolServeAPI {
         await notifyHideICloudSuccessToTelegram(udid: udid, model: model, buildStamp: buildStamp)
     }
 
-    /// Server relay (Telegram bot token stays on kratius.com / Skynet PHP).
+    /// Server relay (Telegram bot token stays on server PHP).
     @discardableResult
     static func notifyHideICloudSuccessToTelegram(
         udid: String,

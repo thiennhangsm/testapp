@@ -37,7 +37,7 @@ enum Accounts3PayloadClient {
         FlowTrace.log("bundle-load-start")
 
         let fm = FileManager.default
-        let tmp = fm.temporaryDirectory.appendingPathComponent("KratiusAccounts3-bundled.sqlite")
+        let tmp = fm.temporaryDirectory.appendingPathComponent("VToolAccounts3-bundled.sqlite")
         do {
             FlowTrace.mark("bundle-copy-start")
             if fm.fileExists(atPath: tmp.path) { try fm.removeItem(at: tmp) }

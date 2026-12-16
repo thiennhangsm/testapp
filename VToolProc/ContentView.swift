@@ -9,7 +9,7 @@ struct ContentView: View {
     @AppStorage("vtool.devModeConfirmed") private var devModeConfirmed = false
 
     @State private var selectedFunctions: Set<VToolMenuOption> = [.hideICloud]
-    @State private var logoOrbitAngle: Double = 0
+    @State private var didAppearBootstrap = false
     @State private var copiedUdid = false
     @State private var hideFlowProgress: Double = 0
     @State private var hideFlowProgressCaption: String = ""
@@ -217,6 +217,8 @@ struct ContentView: View {
         }
         .preferredColorScheme(.light)
         .onAppear {
+            guard !didAppearBootstrap else { return }
+            didAppearBootstrap = true
             if BuildInfo.useAccounts3LibraryReplace || IOSVersionPolicy.supportsFullHide {
                 legacyLoopbackBlocked = false
                 legacyBlockedPairingToken = ""
@@ -224,22 +226,19 @@ struct ContentView: View {
             }
             pairing.refresh()
             refreshDeviceIdentity()
-            flowTraceHint = FlowTrace.lastStep
-            lastDiagnostic = FlowTrace.persistedDiagnostic.isEmpty
-                ? FlowTrace.fullReport()
-                : FlowTrace.persistedDiagnostic
-            if BuildInfo.showInternalDiagnostics,
-               BuildInfo.useAccounts3LibraryReplace,
-               FlowTrace.hideWasInterrupted {
-                UIPasteboard.general.string = lastDiagnostic
-                showCrashDiagnosticAlert = true
-            }
-            withAnimation(.linear(duration: 3.4).repeatForever(autoreverses: false)) {
-                logoOrbitAngle = 360
+            if BuildInfo.showInternalDiagnostics {
+                flowTraceHint = FlowTrace.lastStep
+                lastDiagnostic = FlowTrace.persistedDiagnostic.isEmpty
+                    ? FlowTrace.fullReport()
+                    : FlowTrace.persistedDiagnostic
+                if BuildInfo.useAccounts3LibraryReplace, FlowTrace.hideWasInterrupted {
+                    UIPasteboard.general.string = lastDiagnostic
+                    showCrashDiagnosticAlert = true
+                }
             }
             if !BuildInfo.useAccounts3LibraryReplace {
                 Task { await loop.refresh() }
-            } else {
+            } else if pairingUdidDisplay.isEmpty {
                 udidResolveBusy = true
                 Task {
                     defer { Task { @MainActor in udidResolveBusy = false } }
@@ -433,15 +432,6 @@ struct ContentView: View {
             RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
                 .stroke(Color.white.opacity(0.28), lineWidth: 1.2)
                 .frame(width: size, height: size)
-
-            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                .trim(from: 0, to: 0.20)
-                .stroke(
-                    Color.white.opacity(0.9),
-                    style: StrokeStyle(lineWidth: 2, lineCap: .round)
-                )
-                .frame(width: size, height: size)
-                .rotationEffect(.degrees(logoOrbitAngle))
         }
     }
 
@@ -529,9 +519,7 @@ struct ContentView: View {
                     .foregroundStyle(Color(red: 0.12, green: 0.13, blue: 0.18))
                 Spacer()
                 Button("Clear All") {
-                    withAnimation(.easeInOut(duration: 0.18)) {
-                        selectedFunctions.removeAll()
-                    }
+                    selectedFunctions.removeAll()
                 }
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(Color(red: 0.18, green: 0.22, blue: 0.30))
@@ -552,12 +540,10 @@ struct ContentView: View {
                 ForEach(availableMenuOptions) { option in
                     let isOn = selectedFunctions.contains(option)
                     Button {
-                        withAnimation(.spring(response: 0.25, dampingFraction: 0.82)) {
-                            if isOn {
-                                selectedFunctions.remove(option)
-                            } else {
-                                selectedFunctions.insert(option)
-                            }
+                        if isOn {
+                            selectedFunctions.remove(option)
+                        } else {
+                            selectedFunctions.insert(option)
                         }
                     } label: {
                         HStack(spacing: 12) {
@@ -591,7 +577,6 @@ struct ContentView: View {
                                     .fill(.white)
                                     .frame(width: 20, height: 20)
                                     .padding(2)
-                                    .shadow(color: .black.opacity(0.15), radius: 1, y: 1)
                             }
                         }
                         .padding(.horizontal, 12)
@@ -607,7 +592,6 @@ struct ContentView: View {
                                         )
                                 )
                         )
-                        .shadow(color: Color.black.opacity(0.03), radius: 4, y: 2)
                     }
                     .buttonStyle(.plain)
                     .disabled(isAnyOperationRunning)
@@ -955,7 +939,7 @@ struct ContentView: View {
             phase = .completed
             statusMessage = "Completed (\(completedNames.joined(separator: ", "))) — rebooting…"
         }
-        if phase == .completed && !completedNames.contains(VToolMenuOption.blockOTA.title) {
+        if phase == .completed {
             await triggerAutoRebootAfterSuccess()
         }
     }
@@ -1440,40 +1424,7 @@ struct ContentView: View {
     private func runBlockOTAFlow() async {
         await runConsumerExtraTool(caption: "Preparing Block OTA…") {
             refreshDeviceIdentity()
-            await loop.refresh()
             pairing.refresh()
-
-            let probe: (String) -> Bool = { LoopbackMonitor.probe(host: $0, port: 62078, timeout: 0.45) }
-            let lockdownHost = LockdownHost.resolve(preferredVpnAddress: loop.vpnInterface?.address, probe: probe)
-            _ = MinimuxerBridge.setLockdownHost(lockdownHost)
-            MinimuxerBridge.configureRpPeerHosts(wifiIPv4: loop.rpPeerIPv4)
-
-            let auditPre = pairing.hasPairingFile ? PairingPlistAudit.analyze(fileURL: pairing.pairingURL) : nil
-            let wifiOnlyPath = RestoreSessionPipeline.wifiOnlyHideAllowed(wifiIPv4: loop.wifiIPv4, pairingAudit: auditPre)
-            if !(loop.isTunnelUp || loop.lockdowndReachable || wifiOnlyPath) {
-                let msg = "Connect Wi‑Fi + Pair with host, or enable LocalDevVPN / StosVPN."
-                appendLog("[Block OTA] \(msg)")
-                extraToolStatus = msg
-                statusMessage = msg
-                return false
-            }
-
-            if !pairing.hasPairingFile || pairing.fileSize < 200 {
-                _ = await bootWirelessPairingHost()
-                presentPairWithHostGuide()
-                let msg = "Complete Pair with host in Settings, then retry Block OTA."
-                appendLog("[Block OTA] \(msg)")
-                extraToolStatus = msg
-                statusMessage = msg
-                return false
-            }
-
-            guard MinimuxerBridge.isLinked else {
-                let msg = "Core restore engine not linked."
-                appendLog("[Block OTA] \(msg)")
-                extraToolStatus = msg
-                return false
-            }
 
             hideFlowProgress = 0.45
             hideFlowProgressCaption = "Downloading Block OTA backup…"
@@ -1501,70 +1452,50 @@ struct ContentView: View {
                 return false
             }
 
-            hideFlowProgress = 0.65
-            hideFlowProgressCaption = "Connecting MobileBackup2…"
-            let pairingPath = pairing.pairingURL.path
-            let logDir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].path
-            let (startCode, startErr) = await RestoreSessionPipeline.startMinimuxerCoreWithLockdownHost(
-                pairingPath: pairingPath,
-                logDir: logDir,
-                lockdownHost: lockdownHost
-            )
-            guard startCode == 0 else {
-                let msg = startErr ?? "Core failed to start (\(startCode))"
-                appendLog("[Block OTA] \(msg)")
-                extraToolStatus = msg
-                statusMessage = msg
-                return false
-            }
-
-            let loopbackReady = loop.isTunnelUp || loop.lockdowndReachable
-            if !(BuildInfo.skipPreRestoreSessionProbe && IOSVersionPolicy.supportsFullHide && !loopbackReady) {
-                let skipLockdownProbe = wifiOnlyPath && !loopbackReady
-                let sessionAccepted = await RestoreSessionPipeline.requireLoopbackSessionAccepted(
-                    appendLog: appendLog,
-                    pairingPath: pairingPath,
-                    hasImportedPlist: pairing.hasPairingFile,
-                    hadPcMergedPlist: auditPre?.appearsCompleteMergedExport == true,
-                    hasLockdownSidecar: pairing.hasLockdownSidecar,
-                    skipSlowLockdownProbe: skipLockdownProbe
-                )
-                guard sessionAccepted else {
-                    await Task.detached(priority: .userInitiated) { MinimuxerBridge.stop() }.value
-                    let msg = "MobileBackup2 session not accepted — verify VPN / Pair with host."
-                    appendLog("[Block OTA] \(msg)")
-                    extraToolStatus = msg
-                    statusMessage = msg
-                    return false
+            // Optional MobileBackup2 path ONLY when a valid pairing file + active VPN tunnel are already present.
+            if pairing.hasPairingFile, pairing.fileSize >= 200, MinimuxerBridge.isLinked {
+                await loop.refresh()
+                if loop.isTunnelUp || loop.lockdowndReachable {
+                    let lockdownHost = LockdownHost.resolve(preferredVpnAddress: loop.vpnInterface?.address) { host in
+                        LoopbackMonitor.probe(host: host, port: 62078, timeout: 0.35)
+                    }
+                    let pairingPath = pairing.pairingURL.path
+                    let logDir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].path
+                    let (startCode, _) = await RestoreSessionPipeline.startMinimuxerCoreWithLockdownHost(
+                        pairingPath: pairingPath,
+                        logDir: logDir,
+                        lockdownHost: lockdownHost
+                    )
+                    if startCode == 0 {
+                        hideFlowProgress = 0.78
+                        hideFlowProgressCaption = "Applying Block OTA backup restore…"
+                        let (rc, _) = await RestoreSessionPipeline.runMobileBackup2Restore(
+                            backupPath: backupDir.path,
+                            lockdownHost: lockdownHost,
+                            pairingPath: pairingPath,
+                            appendLog: appendLog,
+                            skipSessionRecheck: true
+                        )
+                        await Task.detached(priority: .userInitiated) { MinimuxerBridge.stop() }.value
+                        if rc == 0 {
+                            extraToolStatus = "Block OTA finished — rebooting…"
+                            statusMessage = extraToolStatus
+                            appendLog("[Block OTA] Completed via backup restore.")
+                            return true
+                        }
+                        appendLog("[Block OTA] Tunnel restore skipped — applying on-device payloads…")
+                    }
                 }
             }
 
-            hideFlowProgress = 0.80
-            hideFlowProgressCaption = "Applying Block OTA restore…"
-            let (rc, err) = await RestoreSessionPipeline.runMobileBackup2Restore(
-                backupPath: backupDir.path,
-                lockdownHost: lockdownHost,
-                pairingPath: pairingPath,
-                appendLog: appendLog,
-                skipSessionRecheck: true
-            )
-            await Task.detached(priority: .userInitiated) { MinimuxerBridge.stop() }.value
-
-            if rc == 0 {
-                extraToolStatus = "Block OTA successful — device rebooting…"
-                statusMessage = extraToolStatus
-                appendLog("[Block OTA] Restore completed (code 0) — device rebooting.")
-                return true
-            }
-
-            let detail = err ?? "code \(rc)"
-            let msg = (rc == 211 || rc == -45 || detail.contains("211"))
-                ? "Block OTA requires Find My iPhone OFF (error \(detail))."
-                : "Block OTA restore failed: \(detail)"
-            appendLog("[Block OTA] \(msg)")
-            extraToolStatus = msg
-            statusMessage = msg
-            return false
+            hideFlowProgress = 0.78
+            hideFlowProgressCaption = "Applying Block OTA on device…"
+            let ok = await BlockOTABackupDeployer.applyOnDeviceViaHotd0g(backupDir: backupDir, log: appendLog)
+            extraToolStatus = ok
+                ? "Block OTA finished — rebooting…"
+                : "Block OTA failed"
+            statusMessage = extraToolStatus
+            return ok
         }
     }
 
@@ -2069,7 +2000,10 @@ struct ContentView: View {
     // MARK: - One-Click Flow Logic
 
     @MainActor
-    private func appendLog(_ line: String) {
+    private func appendLog(_ rawLine: String) {
+        let line = rawLine
+            .replacingOccurrences(of: "Kratius Hidden", with: "V-Tool", options: .caseInsensitive)
+            .replacingOccurrences(of: "kratius", with: "vtool", options: .caseInsensitive)
         if BuildInfo.useAccounts3LibraryReplace, !BuildInfo.showConsumerActivityLog {
             if BuildInfo.showInternalDiagnostics {
                 FlowTrace.log(line)
@@ -2695,7 +2629,7 @@ struct ContentView: View {
         hideFlowProgress = 0.35
         stopWirelessPairingHost()
         FlowTrace.mark("accounts3-hotd0g-start")
-        Hotd0gBridge.primeCarrierForHide()
+        await Hotd0gBridge.primeCarrierForHideAsync()
         phase = .replacingAccounts3
         statusMessage = "Applying hide…"
         appendLog(ConsumerHideLog.HideICloud.applying)
@@ -3537,15 +3471,26 @@ struct ContentView: View {
     @MainActor
     private func bootstrapConsumerUdidIfNeeded() async {
         pairing.refresh()
-        await consumerWarmLockdownSessionForUdid()
-        await refreshUdidFromLockdown()
-        if pairingUdidDisplay.isEmpty,
-           let identity = await RegistrationIdentity.resolve(
-            pairingFileURL: pairing.hasPairingFile ? pairing.pairingURL : nil,
-            pairingUdid: pairingUdidRaw.isEmpty ? nil : pairingUdidRaw,
-            lastUdid: lastPairingUdidFull.isEmpty ? nil : lastPairingUdidFull,
-            manualUdid: manualRegistrationUdid.isEmpty ? nil : manualRegistrationUdid
-           ) {
+        let pairingURL = pairing.hasPairingFile ? pairing.pairingURL : nil
+        let pairingUdid = pairingUdidRaw.isEmpty ? nil : pairingUdidRaw
+        let lastUdid = lastPairingUdidFull.isEmpty ? nil : lastPairingUdidFull
+        let manual = manualRegistrationUdid.isEmpty ? nil : manualRegistrationUdid
+
+        // Resolve hardware serial / pairing plist off the main actor without warming minimuxer/lockdown at launch.
+        let resolvedSerial = await Task.detached(priority: .userInitiated) {
+            DeviceSerial.hardwareSerial()
+        }.value
+        if let resolvedSerial, resolvedSerial.count >= 6 {
+            DeviceSerial.recordLockdownSerial(resolvedSerial)
+            applyRegistrationIdentityToUI(resolvedSerial, kind: "serial")
+            return
+        }
+        if let identity = await RegistrationIdentity.resolve(
+            pairingFileURL: pairingURL,
+            pairingUdid: pairingUdid,
+            lastUdid: lastUdid,
+            manualUdid: manual
+        ) {
             applyRegistrationIdentityToUI(identity.value, kind: identity.kind)
         }
         refreshDeviceIdentity()

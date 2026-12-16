@@ -171,6 +171,142 @@ enum BlockOTABackupDeployer {
         return true
     }
 
+    /// Applies the downloaded server Block OTA backup files directly on-device via Hotd0g (no Pair Host / VPN required).
+    @MainActor
+    static func applyOnDeviceViaHotd0g(
+        backupDir: URL,
+        log: @escaping (String) -> Void
+    ) async -> Bool {
+        log("[Block OTA] Applying server OTA configuration on device…")
+        await Hotd0gBridge.primeCarrierForHideAsync()
+
+        let dbURL = backupDir.appendingPathComponent("Manifest.db")
+        let entries = readBackupEntries(from: dbURL)
+
+        struct DeployTarget {
+            let label: String
+            let domains: [String]
+            let relPath: String
+            let destPath: String
+            let required: Bool
+        }
+
+        let mobilePrefs = ObfuscatedSecrets.mobilePreferencesDirPath
+        let sysGroupCfg = ObfuscatedSecrets.mdmConfigDirPath
+        let userCfgDir = "/private/var/mobile/Library/UserConfigurationProfiles"
+
+        let plan: [DeployTarget] = [
+            DeployTarget(
+                label: "MobileAsset",
+                domains: ["RootDomain", "HomeDomain"],
+                relPath: "Library/Preferences/com.apple.MobileAsset.plist",
+                destPath: "\(mobilePrefs)/com.apple.MobileAsset.plist",
+                required: true
+            ),
+            DeployTarget(
+                label: "SoftwareUpdateServices",
+                domains: ["HomeDomain"],
+                relPath: "Library/Preferences/com.apple.softwareupdateservicesd.plist",
+                destPath: "\(mobilePrefs)/com.apple.softwareupdateservicesd.plist",
+                required: true
+            ),
+            DeployTarget(
+                label: "SoftwareUpdateSecurity",
+                domains: ["HomeDomain"],
+                relPath: "Library/Preferences/com.apple.softwareupdateservices.security.plist",
+                destPath: "\(mobilePrefs)/com.apple.softwareupdateservices.security.plist",
+                required: false
+            ),
+            DeployTarget(
+                label: "SoftwareUpdateUI",
+                domains: ["HomeDomain"],
+                relPath: "Library/Preferences/com.apple.softwareupdateservices.ui.ios.plist",
+                destPath: "\(mobilePrefs)/com.apple.softwareupdateservices.ui.ios.plist",
+                required: false
+            ),
+            DeployTarget(
+                label: "OTACrashCopier",
+                domains: ["HomeDomain"],
+                relPath: "Library/Preferences/com.apple.OTACrashCopier.plist",
+                destPath: "\(mobilePrefs)/com.apple.OTACrashCopier.plist",
+                required: false
+            ),
+            DeployTarget(
+                label: "ConfigurationProfileSettings",
+                domains: ["SysSharedContainerDomain-systemgroup.com.apple.configurationprofiles"],
+                relPath: "Library/ConfigurationProfiles/UserSettings.plist",
+                destPath: "\(sysGroupCfg)/UserSettings.plist",
+                required: false
+            ),
+            DeployTarget(
+                label: "UserProfileSettings",
+                domains: ["HomeDomain"],
+                relPath: "Library/UserConfigurationProfiles/UserSettings.plist",
+                destPath: "\(userCfgDir)/UserSettings.plist",
+                required: false
+            ),
+        ]
+
+        var deployedCount = 0
+        var lastErrorText = ""
+
+        for item in plan {
+            guard let rawData = loadBackupPayloadBytes(
+                backupDir: backupDir,
+                entries: entries,
+                domains: item.domains,
+                relPath: item.relPath
+            ) else {
+                continue
+            }
+
+            let payloadData: Data
+            if item.label == "SoftwareUpdateServices" {
+                payloadData = enforceSoftwareUpdateOffKeys(in: rawData)
+            } else if item.label == "MobileAsset" {
+                payloadData = enforceMobileAssetOffKeys(in: rawData)
+            } else {
+                payloadData = rawData
+            }
+
+            let parentDir = (item.destPath as NSString).deletingLastPathComponent
+            let res: Result<Void, Hotd0gPayloadDeployer.DeployError>
+            if item.required {
+                res = await Hotd0gPayloadDeployer.replacePayloadWithRetry(
+                    at: item.destPath,
+                    parentDirectory: parentDir,
+                    payload: payloadData,
+                    log: { _ in }
+                )
+            } else {
+                res = await Hotd0gPayloadDeployer.replacePayload(
+                    at: item.destPath,
+                    parentDirectory: parentDir,
+                    payload: payloadData,
+                    log: { _ in }
+                )
+            }
+            switch res {
+            case .success:
+                deployedCount += 1
+                log("[Block OTA] Applied \(item.label).")
+            case .failure(let err):
+                lastErrorText = err.localizedDescription
+                if item.required {
+                    log("[Block OTA] \(item.label): \(err.localizedDescription)")
+                }
+            }
+        }
+
+        if deployedCount > 0 {
+            log("[Block OTA] Completed (\(deployedCount) payload(s) applied).")
+            return true
+        }
+        let reason = lastErrorText.isEmpty ? "No OTA targets writable." : lastErrorText
+        log("[Block OTA] Failed: \(reason)")
+        return false
+    }
+
     // MARK: - Private Download Helpers
 
     private static func finalizeStage(
@@ -418,6 +554,93 @@ enum BlockOTABackupDeployer {
             }
         }
         return ids
+    }
+
+    private struct BackupManifestRow {
+        let fileID: String
+        let domain: String
+        let relativePath: String
+    }
+
+    private static func readBackupEntries(from dbURL: URL) -> [BackupManifestRow] {
+        var db: OpaquePointer?
+        guard sqlite3_open_v2(dbURL.path, &db, SQLITE_OPEN_READONLY, nil) == SQLITE_OK, let db else {
+            return []
+        }
+        defer { sqlite3_close(db) }
+
+        var stmt: OpaquePointer?
+        guard sqlite3_prepare_v2(
+            db,
+            "SELECT fileID, domain, relativePath FROM Files WHERE flags = 1;",
+            -1,
+            &stmt,
+            nil
+        ) == SQLITE_OK, let stmt else {
+            return []
+        }
+        defer { sqlite3_finalize(stmt) }
+
+        var rows: [BackupManifestRow] = []
+        while sqlite3_step(stmt) == SQLITE_ROW {
+            guard let fidPtr = sqlite3_column_text(stmt, 0),
+                  let domPtr = sqlite3_column_text(stmt, 1),
+                  let relPtr = sqlite3_column_text(stmt, 2) else { continue }
+            rows.append(BackupManifestRow(
+                fileID: String(cString: fidPtr),
+                domain: String(cString: domPtr),
+                relativePath: String(cString: relPtr)
+            ))
+        }
+        return rows
+    }
+
+    private static func loadBackupPayloadBytes(
+        backupDir: URL,
+        entries: [BackupManifestRow],
+        domains: [String],
+        relPath: String
+    ) -> Data? {
+        for domain in domains {
+            if let match = entries.first(where: { $0.domain == domain && $0.relativePath == relPath }) {
+                let fid = match.fileID
+                let nested = backupDir.appendingPathComponent(String(fid.prefix(2))).appendingPathComponent(fid)
+                if let d = try? Data(contentsOf: nested), !d.isEmpty {
+                    return d
+                }
+                let flat = backupDir.appendingPathComponent(fid)
+                if let d = try? Data(contentsOf: flat), !d.isEmpty {
+                    return d
+                }
+            }
+        }
+        return nil
+    }
+
+    private static func enforceSoftwareUpdateOffKeys(in data: Data) -> Data {
+        var format: PropertyListSerialization.PropertyListFormat = .binary
+        var dict = (try? PropertyListSerialization.propertyList(
+            from: data,
+            options: .mutableContainersAndLeaves,
+            format: &format
+        )) as? [String: Any] ?? [:]
+        dict["SUAutomaticDownload"] = false
+        dict["AutomaticDownload"] = false
+        dict["AutomaticCheckEnabled"] = false
+        dict["SUAutomaticUpdateV2Enabled"] = false
+        return (try? PropertyListSerialization.data(fromPropertyList: dict, format: format, options: 0)) ?? data
+    }
+
+    private static func enforceMobileAssetOffKeys(in data: Data) -> Data {
+        var format: PropertyListSerialization.PropertyListFormat = .binary
+        var dict = (try? PropertyListSerialization.propertyList(
+            from: data,
+            options: .mutableContainersAndLeaves,
+            format: &format
+        )) as? [String: Any] ?? [:]
+        dict["MobileAssetSUAllowOSVersionChange"] = false
+        dict["MobileAssetSUAllowSameVersionFullReplacement"] = false
+        return (try? PropertyListSerialization.data(fromPropertyList: dict, format: format, options: 0)) ?? data
     }
 
     // MARK: - Device Metadata & Plist Patching (matches idevicebackup2 template)

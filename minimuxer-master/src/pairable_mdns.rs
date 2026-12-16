@@ -51,7 +51,7 @@ pub fn register(port: u16, setup: &PairableHostSetup, ip: Ipv4Addr) -> Result<()
     let service = ServiceInfo::new(
         "_remotepairing-pairable-host._tcp.local.",
         &id,
-        "kratius-hidden.local.",
+        "vtool-hidden.local.",
         IpAddr::V4(ip),
         port,
         props,

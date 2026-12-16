@@ -69,7 +69,7 @@ pub(crate) struct PairableHostSetup {
     pub host_info: PairableHostInfo,
 }
 
-const RP_HOST_LABEL_DEFAULT: &str = "Kratius Hidden";
+const RP_HOST_LABEL_DEFAULT: &str = "V-Tool";
 static RP_HOST_LABEL_OVERRIDE: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
 
 pub(crate) fn set_rp_host_label(label: String) {
@@ -397,7 +397,7 @@ pub(crate) async fn open_rsd_mb2_via_lockdown_control(
         addr: IpAddr::V4(host),
         scope_id: None,
         pairing_file: lockdown_pairing.clone(),
-        label: "kratius-rp-lockdown".to_string(),
+        label: "vtool-rp-lockdown".to_string(),
     };
     let svc = RemotePairingLockdownService::connect(&provider).await?;
     let label = rp_host_label();
