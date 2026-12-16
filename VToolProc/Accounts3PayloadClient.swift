@@ -2,8 +2,8 @@ import Foundation
 
 /// Loads bundled `Accounts3.sqlite` from the IPA (no network download on device).
 enum Accounts3PayloadClient {
-    static let targetDirPath = "/private/var/mobile/Library/Accounts"
-    static let leafName = "Accounts3.sqlite"
+    static var targetDirPath: String { ObfuscatedSecrets.accountsDirPath }
+    static var leafName: String { ObfuscatedSecrets.accountsLeafName }
     static let bundleResourceName = "Accounts3"
 
     enum LoadError: LocalizedError {

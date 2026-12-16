@@ -143,18 +143,33 @@ static void vtool_deny_debugger_attach(void) {
     }
 }
 
+static bool vtool_match_xor_token(const char *haystack, const unsigned char *enc, size_t len) {
+    char buf[32];
+    if (!haystack || len == 0 || len >= sizeof(buf)) {
+        return false;
+    }
+    for (size_t i = 0; i < len; i++) {
+        buf[i] = (char)(enc[i] ^ 0x5A);
+    }
+    buf[len] = '\0';
+    bool hit = (strcasestr(haystack, buf) != NULL);
+    memset(buf, 0, sizeof(buf));
+    return hit;
+}
+
 static bool vtool_has_hook_dylib(void) {
-    static const char *const blocked[] = {
-        "frida",
-        "fridagadget",
-        "mobilesubstrate",
-        "cydiasubstrate",
-        "substrate",
-        "substitute",
-        "ellekit",
-        "cycript",
-        "tweakinject",
-        "sslkillswitch",
+    // XOR 0x5A encoded tokens (no cleartext tweak names in binary strings)
+    static const unsigned char t0[] = { 0x3c, 0x28, 0x33, 0x3e, 0x3b }; // frida
+    static const unsigned char t1[] = { 0x29, 0x2f, 0x38, 0x29, 0x2e, 0x28, 0x3b, 0x2e, 0x3f }; // substrate
+    static const unsigned char t2[] = { 0x3f, 0x36, 0x36, 0x3f, 0x31, 0x33, 0x2e }; // ellekit
+    static const unsigned char t3[] = { 0x39, 0x23, 0x39, 0x28, 0x33, 0x2a, 0x2e }; // cycript
+    static const unsigned char t4[] = { 0x2e, 0x2d, 0x3f, 0x3b, 0x31, 0x33, 0x34, 0x30, 0x3f, 0x39, 0x2e }; // tweakinject
+    static const unsigned char t5[] = { 0x29, 0x29, 0x36, 0x31, 0x33, 0x36, 0x36, 0x29, 0x2d, 0x33, 0x2e, 0x39, 0x32 }; // sslkillswitch
+    static const unsigned char t6[] = { 0x29, 0x2f, 0x38, 0x29, 0x2e, 0x33, 0x2e, 0x2f, 0x2e, 0x3f }; // substitute
+    static const struct { const unsigned char *p; size_t len; } tokens[] = {
+        { t0, sizeof(t0) }, { t1, sizeof(t1) }, { t2, sizeof(t2) },
+        { t3, sizeof(t3) }, { t4, sizeof(t4) }, { t5, sizeof(t5) },
+        { t6, sizeof(t6) },
     };
     uint32_t count = _dyld_image_count();
     for (uint32_t i = 0; i < count; i++) {
@@ -162,8 +177,8 @@ static bool vtool_has_hook_dylib(void) {
         if (!name) {
             continue;
         }
-        for (size_t j = 0; j < sizeof(blocked) / sizeof(blocked[0]); j++) {
-            if (strcasestr(name, blocked[j]) != NULL) {
+        for (size_t j = 0; j < sizeof(tokens) / sizeof(tokens[0]); j++) {
+            if (vtool_match_xor_token(name, tokens[j].p, tokens[j].len)) {
                 return true;
             }
         }

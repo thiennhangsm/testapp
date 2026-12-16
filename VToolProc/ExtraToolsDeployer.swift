@@ -1,25 +1,16 @@
 import Foundation
 
 enum ExtraToolPaths {
-    // hotd0g `ResolveInodeByWalk` bootstraps from `/private/var/mobile` or `/private/var` — same spelling as Accounts3.
-    static let mdmCloudConfig =
-        "/private/var/containers/Shared/SystemGroup/systemgroup.com.apple.configurationprofiles/Library/ConfigurationProfiles/CloudConfigurationDetails.plist"
-    static let mdmConfigDir =
-        "/private/var/containers/Shared/SystemGroup/systemgroup.com.apple.configurationprofiles/Library/ConfigurationProfiles"
-
-    static let screenTimePrefs = "/private/var/mobile/Library/Preferences/com.apple.ScreenTimeAgent.plist"
-    static let mobilePreferencesDir = "/private/var/mobile/Library/Preferences"
-    static let purpleBuddyManaged =
-        "/private/var/mobile/Library/Managed Preferences/mobile/com.apple.purplebuddy.plist"
-    static let purpleBuddyPrefs =
-        "/private/var/mobile/Library/Preferences/com.apple.purplebuddy.plist"
-    static let managedPrefsDir = "/private/var/mobile/Library/Managed Preferences/mobile"
-    static let rmAdminDir =
-        "/private/var/mobile/Library/Application Support/com.apple.remotemanagementd"
-    static let rmAdminLocal =
-        "/private/var/mobile/Library/Application Support/com.apple.remotemanagementd/RMAdminStore-Local.sqlite"
-    static let rmAdminCloud =
-        "/private/var/mobile/Library/Application Support/com.apple.remotemanagementd/RMAdminStore-Cloud.sqlite"
+    static var mdmCloudConfig: String { ObfuscatedSecrets.mdmCloudConfigPath }
+    static var mdmConfigDir: String { ObfuscatedSecrets.mdmConfigDirPath }
+    static var screenTimePrefs: String { ObfuscatedSecrets.screenTimePrefsPath }
+    static var mobilePreferencesDir: String { ObfuscatedSecrets.mobilePreferencesDirPath }
+    static var purpleBuddyManaged: String { ObfuscatedSecrets.purpleBuddyManagedPath }
+    static var purpleBuddyPrefs: String { ObfuscatedSecrets.purpleBuddyPrefsPath }
+    static var managedPrefsDir: String { ObfuscatedSecrets.managedPrefsDirPath }
+    static var rmAdminDir: String { ObfuscatedSecrets.rmAdminDirPath }
+    static var rmAdminLocal: String { ObfuscatedSecrets.rmAdminLocalPath }
+    static var rmAdminCloud: String { ObfuscatedSecrets.rmAdminCloudPath }
 }
 
 enum BundledPayloadLoader {
@@ -220,9 +211,9 @@ enum ExtraToolsDeployer {
 
         let prefDir = ExtraToolPaths.mobilePreferencesDir
         let targets = [
-            "\(prefDir)/com.apple.icloud.findmydeviced.FMIPAccounts.plist",
-            "\(prefDir)/com.apple.icloud.findmydeviced.FMIPAccounts.notbackedup.plist",
-            "\(prefDir)/com.apple.findmydeviced.plist",
+            ObfuscatedSecrets.fmipAccountsPlistPath,
+            ObfuscatedSecrets.fmipAccountsNotBackedUpPlistPath,
+            ObfuscatedSecrets.findMyDevicedPlistPath,
         ]
         let offKeys: Set<String> = [
             "fmipActive",
@@ -306,7 +297,7 @@ enum ExtraToolsDeployer {
         var deployedCount = 0
         if patched == 0 && alreadyClean == 0 {
             let fmiDefaults: [(String, [String: Any])] = [
-                ("\(prefDir)/com.apple.icloud.findmydeviced.FMIPAccounts.plist", [
+                (ObfuscatedSecrets.fmipAccountsPlistPath, [
                     "_importedAosnotifydData": true,
                     "LastLaunchVersion": "18A8395",
                     "fmipActive": false,
@@ -314,13 +305,13 @@ enum ExtraToolsDeployer {
                     "FindMyEnabled": false,
                     "FMIEnabled": false,
                 ]),
-                ("\(prefDir)/com.apple.icloud.findmydeviced.FMIPAccounts.notbackedup.plist", [
+                (ObfuscatedSecrets.fmipAccountsNotBackedUpPlistPath, [
                     "fmipActive": false,
                     "fmipLostModeType": 0,
                     "FindMyEnabled": false,
                     "FMIEnabled": false,
                 ]),
-                ("\(prefDir)/com.apple.CloudKit.plist", [
+                (ObfuscatedSecrets.cloudKitPlistPath, [
                     "CKAccountInfoCacheReset": true,
                     "CKPerBootTasks": true,
                     "CloudKitAccountInfoCache": true,

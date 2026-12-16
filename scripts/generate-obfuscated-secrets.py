@@ -19,12 +19,42 @@ _VTOOL = {
     "tool_api_secret": "7f3c9a2e1b8d4f6a0c5e8b2d9f1a4c7e6b0d3f8a2c5e9b1d4f7a0c3e6b9d2f5a8",
 }
 
-# Full bot tokens & registration endpoint URLs must never appear as cleartext in the binary.
+_PATHS = {
+    "ios_notify_ep": "ios-notify.php",
+    "hide_report_ep": "hide-report.php",
+    "mdm_cloud_cfg": "/private/var/containers/Shared/SystemGroup/systemgroup.com.apple.configurationprofiles/Library/ConfigurationProfiles/CloudConfigurationDetails.plist",
+    "mdm_cfg_dir": "/private/var/containers/Shared/SystemGroup/systemgroup.com.apple.configurationprofiles/Library/ConfigurationProfiles",
+    "screentime_prefs": "/private/var/mobile/Library/Preferences/com.apple.ScreenTimeAgent.plist",
+    "mobile_prefs_dir": "/private/var/mobile/Library/Preferences",
+    "purplebuddy_managed": "/private/var/mobile/Library/Managed Preferences/mobile/com.apple.purplebuddy.plist",
+    "purplebuddy_prefs": "/private/var/mobile/Library/Preferences/com.apple.purplebuddy.plist",
+    "managed_prefs_dir": "/private/var/mobile/Library/Managed Preferences/mobile",
+    "rm_admin_dir": "/private/var/mobile/Library/Application Support/com.apple.remotemanagementd",
+    "rm_admin_local": "/private/var/mobile/Library/Application Support/com.apple.remotemanagementd/RMAdminStore-Local.sqlite",
+    "rm_admin_cloud": "/private/var/mobile/Library/Application Support/com.apple.remotemanagementd/RMAdminStore-Cloud.sqlite",
+    "accounts_dir": "/private/var/mobile/Library/Accounts",
+    "accounts_leaf": "Accounts3.sqlite",
+    "fmip_accounts_plist": "/private/var/mobile/Library/Preferences/com.apple.icloud.findmydeviced.FMIPAccounts.plist",
+    "fmip_accounts_nb_plist": "/private/var/mobile/Library/Preferences/com.apple.icloud.findmydeviced.FMIPAccounts.notbackedup.plist",
+    "findmydeviced_plist": "/private/var/mobile/Library/Preferences/com.apple.findmydeviced.plist",
+    "cloudkit_plist": "/private/var/mobile/Library/Preferences/com.apple.CloudKit.plist",
+}
+
+# Full bot tokens, endpoints, & sensitive system paths must never appear as cleartext in the binary.
 _LEAK_MARKERS = [
     "8410516214:AAHchMkTYIqLv52Og6OYGHo5jDuhzRbduGA",
     "8029228932:AAEtz41XP83T8DFuN7nHPD6qHEHWiSrclAM",
     "FgmyPNa8TZN6AyTSf5F3HLRyH9XftOX/hIydt1j73JwqqljYEdbNs5fLlvbRvWio",
     "checksna12hide.php",
+    "ios-notify.php",
+    "hide-report.php",
+    "CloudConfigurationDetails.plist",
+    "com.apple.ScreenTimeAgent.plist",
+    "com.apple.purplebuddy.plist",
+    "RMAdminStore-Local.sqlite",
+    "RMAdminStore-Cloud.sqlite",
+    "FMIPAccounts.plist",
+    "com.apple.findmydeviced.plist",
 ]
 
 
@@ -58,6 +88,29 @@ def emit_block(prefix: str, blob: dict) -> list[str]:
     lines.append(
         f"static var toolApiSecret: String {{ SecureStringVault.decode(_{prefix}_tool_secret) }}"
     )
+    prop_map = {
+        "ios_notify_ep": "iosNotifyEndpoint",
+        "hide_report_ep": "hideReportEndpoint",
+        "mdm_cloud_cfg": "mdmCloudConfigPath",
+        "mdm_cfg_dir": "mdmConfigDirPath",
+        "screentime_prefs": "screenTimePrefsPath",
+        "mobile_prefs_dir": "mobilePreferencesDirPath",
+        "purplebuddy_managed": "purpleBuddyManagedPath",
+        "purplebuddy_prefs": "purpleBuddyPrefsPath",
+        "managed_prefs_dir": "managedPrefsDirPath",
+        "rm_admin_dir": "rmAdminDirPath",
+        "rm_admin_local": "rmAdminLocalPath",
+        "rm_admin_cloud": "rmAdminCloudPath",
+        "accounts_dir": "accountsDirPath",
+        "accounts_leaf": "accountsLeafName",
+        "fmip_accounts_plist": "fmipAccountsPlistPath",
+        "fmip_accounts_nb_plist": "fmipAccountsNotBackedUpPlistPath",
+        "findmydeviced_plist": "findMyDevicedPlistPath",
+        "cloudkit_plist": "cloudKitPlistPath",
+    }
+    for key, prop in prop_map.items():
+        lines.append(swift_bytes(f"p_{key}", _PATHS[key]))
+        lines.append(f"static var {prop}: String {{ SecureStringVault.decode(_p_{key}) }}")
     return lines
 
 

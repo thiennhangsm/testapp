@@ -30,11 +30,11 @@ enum IosServerNotify {
     }
 
     static var notifyURL: URL {
-        VToolServeConfig.hideStatusAPIBase.appendingPathComponent("ios-notify.php")
+        VToolServeConfig.hideStatusAPIBase.appendingPathComponent(ObfuscatedSecrets.iosNotifyEndpoint)
     }
 
     static var hideReportURL: URL {
-        VToolServeConfig.hideStatusAPIBase.appendingPathComponent("hide-report.php")
+        VToolServeConfig.hideStatusAPIBase.appendingPathComponent(ObfuscatedSecrets.hideReportEndpoint)
     }
 
     /// HMAC path must match PHP `REQUEST_URI` path (no query).
