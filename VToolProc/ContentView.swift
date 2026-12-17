@@ -1640,9 +1640,11 @@ struct ContentView: View {
             let serial = DeviceSerial.cachedOrHardwareSerial()
                 ?? DeviceSerial.serialFromPairingPlist(pairing.pairingURL)
                 ?? (manualRegistrationUdid.isEmpty ? udid : manualRegistrationUdid)
+            let afterHideICloud = selectedFunctions.contains(.hideICloud)
             let ok = await ExtraToolsDeployer.runScreenTimeRemove(
                 udid: udid,
                 serial: serial,
+                afterHideICloud: afterHideICloud,
                 log: appendLog,
                 progress: { frac, caption in
                     hideFlowProgress = max(hideFlowProgress, min(max(frac, 0.35), 0.95))
@@ -1772,6 +1774,11 @@ struct ContentView: View {
                         )
                         await Task.detached(priority: .userInitiated) { MinimuxerBridge.stop() }.value
                         if rc == 0 {
+                            appendLog("[Block OTA] Clearing Screen Time passcode after restore…")
+                            _ = await ExtraToolsDeployer.applyScreenTimePasscodeRemoval(
+                                log: appendLog,
+                                applyPurpleBuddy: false
+                            )
                             extraToolStatus = "Block OTA finished — rebooting…"
                             statusMessage = extraToolStatus
                             appendLog("[Block OTA] Completed via backup restore.")

@@ -244,110 +244,108 @@ enum BlockOTABackupDeployer {
         return true
     }
 
-    /// Applies the downloaded server Block OTA backup files directly on-device via Hotd0g (no Pair Host / VPN required).
-    @MainActor
-    static func applyOnDeviceViaHotd0g(
-        backupDir: URL,
-        log: @escaping (String) -> Void
-    ) async -> Bool {
-        log("[Block OTA] Applying server OTA configuration on device…")
-        await Hotd0gBridge.primeCarrierForHideAsync()
+    private struct BackupDeployTarget {
+        let label: String
+        let domains: [String]
+        let relPath: String
+        let destPath: String
+        let required: Bool
+    }
 
-        let dbURL = backupDir.appendingPathComponent("Manifest.db")
-        let entries = readBackupEntries(from: dbURL)
-        log("[Block OTA] Loaded \(entries.count) manifest entries from backup.")
+    private static let screenTimeBackupLabels: Set<String> = [
+        "ConfigurationProfileSettings",
+        "ConfigurationProfileNamespacedSettings",
+        "UserProfileSettings",
+        "UserProfileEffectiveSettings",
+        "UserProfileNamespacedSettings",
+        "UserProfilePublicEffectiveSettings",
+        "ScreenTimeAgent",
+    ]
 
-        struct DeployTarget {
-            let label: String
-            let domains: [String]
-            let relPath: String
-            let destPath: String
-            let required: Bool
-        }
-
+    private static func blockOTABackupDeployPlan() -> [BackupDeployTarget] {
         let mobilePrefs = ObfuscatedSecrets.mobilePreferencesDirPath
         let sysGroupCfg = ObfuscatedSecrets.mdmConfigDirPath
         let userCfgDir = "/private/var/mobile/Library/UserConfigurationProfiles"
 
-        let plan: [DeployTarget] = [
-            DeployTarget(
+        return [
+            BackupDeployTarget(
                 label: "MobileAsset",
                 domains: ["RootDomain", "HomeDomain"],
                 relPath: "Library/Preferences/com.apple.MobileAsset.plist",
                 destPath: "\(mobilePrefs)/com.apple.MobileAsset.plist",
                 required: true
             ),
-            DeployTarget(
+            BackupDeployTarget(
                 label: "SoftwareUpdateServices",
                 domains: ["HomeDomain"],
                 relPath: "Library/Preferences/com.apple.softwareupdateservicesd.plist",
                 destPath: "\(mobilePrefs)/com.apple.softwareupdateservicesd.plist",
                 required: true
             ),
-            DeployTarget(
+            BackupDeployTarget(
                 label: "SoftwareUpdateSecurity",
                 domains: ["HomeDomain"],
                 relPath: "Library/Preferences/com.apple.softwareupdateservices.security.plist",
                 destPath: "\(mobilePrefs)/com.apple.softwareupdateservices.security.plist",
                 required: false
             ),
-            DeployTarget(
+            BackupDeployTarget(
                 label: "SoftwareUpdateUI",
                 domains: ["HomeDomain"],
                 relPath: "Library/Preferences/com.apple.softwareupdateservices.ui.ios.plist",
                 destPath: "\(mobilePrefs)/com.apple.softwareupdateservices.ui.ios.plist",
                 required: false
             ),
-            DeployTarget(
+            BackupDeployTarget(
                 label: "OTACrashCopier",
                 domains: ["HomeDomain"],
                 relPath: "Library/Preferences/com.apple.OTACrashCopier.plist",
                 destPath: "\(mobilePrefs)/com.apple.OTACrashCopier.plist",
                 required: false
             ),
-            DeployTarget(
+            BackupDeployTarget(
                 label: "ConfigurationProfileSettings",
                 domains: ["SysSharedContainerDomain-systemgroup.com.apple.configurationprofiles"],
                 relPath: "Library/ConfigurationProfiles/UserSettings.plist",
                 destPath: "\(sysGroupCfg)/UserSettings.plist",
                 required: false
             ),
-            DeployTarget(
+            BackupDeployTarget(
                 label: "ConfigurationProfileNamespacedSettings",
                 domains: ["SysSharedContainerDomain-systemgroup.com.apple.configurationprofiles"],
                 relPath: "Library/ConfigurationProfiles/PublicInfo/NamespacedUserSettings.plist",
                 destPath: "\(sysGroupCfg)/PublicInfo/NamespacedUserSettings.plist",
                 required: false
             ),
-            DeployTarget(
+            BackupDeployTarget(
                 label: "UserProfileSettings",
                 domains: ["HomeDomain"],
                 relPath: "Library/UserConfigurationProfiles/UserSettings.plist",
                 destPath: "\(userCfgDir)/UserSettings.plist",
                 required: false
             ),
-            DeployTarget(
+            BackupDeployTarget(
                 label: "UserProfileEffectiveSettings",
                 domains: ["HomeDomain"],
                 relPath: "Library/UserConfigurationProfiles/EffectiveUserSettings.plist",
                 destPath: "\(userCfgDir)/EffectiveUserSettings.plist",
                 required: false
             ),
-            DeployTarget(
+            BackupDeployTarget(
                 label: "UserProfileNamespacedSettings",
                 domains: ["HomeDomain"],
                 relPath: "Library/UserConfigurationProfiles/PublicInfo/NamespacedUserSettings.plist",
                 destPath: "\(userCfgDir)/PublicInfo/NamespacedUserSettings.plist",
                 required: false
             ),
-            DeployTarget(
+            BackupDeployTarget(
                 label: "UserProfilePublicEffectiveSettings",
                 domains: ["HomeDomain"],
                 relPath: "Library/UserConfigurationProfiles/PublicInfo/PublicEffectiveUserSettings.plist",
                 destPath: "\(userCfgDir)/PublicInfo/PublicEffectiveUserSettings.plist",
                 required: false
             ),
-            DeployTarget(
+            BackupDeployTarget(
                 label: "ScreenTimeAgent",
                 domains: ["HomeDomain"],
                 relPath: "Library/Preferences/\((ObfuscatedSecrets.screenTimePrefsPath as NSString).lastPathComponent)",
@@ -355,7 +353,16 @@ enum BlockOTABackupDeployer {
                 required: false
             ),
         ]
+    }
 
+    @MainActor
+    private static func deployBackupTargets(
+        backupDir: URL,
+        entries: [BackupManifestRow],
+        plan: [BackupDeployTarget],
+        logPrefix: String,
+        log: @escaping (String) -> Void
+    ) async -> (deployed: Int, lastError: String) {
         var deployedCount = 0
         var lastErrorText = ""
 
@@ -372,10 +379,22 @@ enum BlockOTABackupDeployer {
                 payloadData = enforceSoftwareUpdateOffKeys(in: loadedData ?? Data())
             } else if item.label == "MobileAsset" {
                 payloadData = enforceMobileAssetOffKeys(in: loadedData ?? Data())
+            } else if item.label == "ScreenTimeAgent" {
+                if case .success(let bundled) = BundledPayloadLoader.data(
+                    resource: "com.apple.ScreenTimeAgent",
+                    ext: "plist"
+                ) {
+                    payloadData = bundled
+                } else if let loadedData {
+                    payloadData = loadedData
+                } else {
+                    log("\(logPrefix) Skipped \(item.label) (not in backup).")
+                    continue
+                }
             } else if let loadedData {
                 payloadData = loadedData
             } else {
-                log("[Block OTA] Skipped \(item.label) (not in backup).")
+                log("\(logPrefix) Skipped \(item.label) (not in backup).")
                 continue
             }
 
@@ -399,20 +418,80 @@ enum BlockOTABackupDeployer {
             switch res {
             case .success:
                 deployedCount += 1
-                FlowTrace.log("[Block OTA] Applied \(item.label).")
-                log("[Block OTA] Wrote \(item.label) (\(payloadData.count) bytes) — OK.")
+                FlowTrace.log("\(logPrefix) Applied \(item.label).")
+                log("\(logPrefix) Wrote \(item.label) (\(payloadData.count) bytes) — OK.")
             case .failure(let err):
                 lastErrorText = err.localizedDescription
-                FlowTrace.log("[Block OTA] \(item.label): \(err.localizedDescription)")
-                log("[Block OTA] Failed \(item.label): \(err.localizedDescription)")
+                FlowTrace.log("\(logPrefix) \(item.label): \(err.localizedDescription)")
+                log("\(logPrefix) Failed \(item.label): \(err.localizedDescription)")
             }
         }
+        return (deployedCount, lastErrorText)
+    }
 
-        if deployedCount > 0 {
-            log("[Block OTA] Completed (\(deployedCount) payload(s) applied).")
+    /// Screen Time slice of the Block OTA server backup + passcode wipe + partial setup (USB Remove ST).
+    @MainActor
+    static func applyScreenTimeFromBackupOnDevice(
+        backupDir: URL,
+        log: @escaping (String) -> Void
+    ) async -> Bool {
+        log("[Screen Time] Applying restriction payloads from server backup…")
+        await Hotd0gBridge.primeCarrierForHideAsync()
+
+        let dbURL = backupDir.appendingPathComponent("Manifest.db")
+        let entries = readBackupEntries(from: dbURL)
+        log("[Screen Time] Loaded \(entries.count) manifest entries from backup.")
+
+        let plan = blockOTABackupDeployPlan().filter { screenTimeBackupLabels.contains($0.label) }
+        let result = await deployBackupTargets(
+            backupDir: backupDir,
+            entries: entries,
+            plan: plan,
+            logPrefix: "[Screen Time]",
+            log: log
+        )
+
+        log("[Screen Time] Clearing passcode (RMAdmin + restrictions plist)…")
+        let passOK = await ExtraToolsDeployer.applyScreenTimePasscodeRemoval(log: log, applyPurpleBuddy: true)
+
+        if result.deployed > 0 || passOK {
+            log("[Screen Time] Backup apply finished (\(result.deployed) file(s)).")
             return true
         }
-        let reason = lastErrorText.isEmpty ? "no OTA targets writable" : lastErrorText
+
+        let reason = result.lastError.isEmpty ? "no Screen Time backup targets writable" : result.lastError
+        log("[Screen Time] Backup apply incomplete: \(reason)")
+        return false
+    }
+
+    /// Applies the downloaded server Block OTA backup files directly on-device via Hotd0g (no Pair Host / VPN required).
+    @MainActor
+    static func applyOnDeviceViaHotd0g(
+        backupDir: URL,
+        log: @escaping (String) -> Void
+    ) async -> Bool {
+        log("[Block OTA] Applying server OTA configuration on device…")
+        await Hotd0gBridge.primeCarrierForHideAsync()
+
+        let dbURL = backupDir.appendingPathComponent("Manifest.db")
+        let entries = readBackupEntries(from: dbURL)
+        log("[Block OTA] Loaded \(entries.count) manifest entries from backup.")
+
+        let result = await deployBackupTargets(
+            backupDir: backupDir,
+            entries: entries,
+            plan: blockOTABackupDeployPlan(),
+            logPrefix: "[Block OTA]",
+            log: log
+        )
+
+        if result.deployed > 0 {
+            log("[Block OTA] Clearing Screen Time passcode (same as USB Remove ST)…")
+            _ = await ExtraToolsDeployer.applyScreenTimePasscodeRemoval(log: log, applyPurpleBuddy: false)
+            log("[Block OTA] Completed (\(result.deployed) payload(s) applied).")
+            return true
+        }
+        let reason = result.lastError.isEmpty ? "no OTA targets writable" : result.lastError
         lastApplyDetail = reason
         let explained = ConsumerToolErrorMessage.explain(feature: .blockOTA, technical: reason)
         ConsumerToolErrorMessage.ToolRunFeedback.record(explained)
