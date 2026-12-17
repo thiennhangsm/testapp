@@ -51,7 +51,7 @@ struct ContentView: View {
     @AppStorage("vtool.manualRegistrationUdid") private var manualRegistrationUdid = ""
     @State private var deviceIdentityKind = "UDID"
     @State private var showRegistrationDenied = false
-    @State private var showRegistrationCheckSheet = false
+    @State private var registrationGatePassed = false
     @State private var showRegistrationQR = false
     @State private var registrationSheetAuthorized = false
     @State private var showIdentityUnavailableAlert = false
@@ -203,24 +203,16 @@ struct ContentView: View {
                 || !FlowTrace.lastException.isEmpty)
     }
 
-    var body: some View {
-        ZStack {
-            Color(red: 0.96, green: 0.96, blue: 0.98)
-                .ignoresSafeArea()
+    private var showsRegistrationGate: Bool {
+        VToolServeConfig.enforceRegistration && !registrationGatePassed
+    }
 
-            ScrollView(showsIndicators: false) {
-                VStack(alignment: .leading, spacing: 18) {
-                    modernHeaderCard
-                    featureSelectionSection
-                    modernStartButton
-                    modernProgressCard
-                    if BuildInfo.useAccounts3LibraryReplace, showPersistedDiagnostic {
-                        lastRunDiagnosticCard
-                    }
-                }
-                .padding(.horizontal, 18)
-                .padding(.top, 12)
-                .padding(.bottom, 32)
+    var body: some View {
+        Group {
+            if showsRegistrationGate {
+                registrationGateView
+            } else {
+                mainWorkspace
             }
         }
         .preferredColorScheme(.light)
@@ -271,13 +263,6 @@ struct ContentView: View {
         .sheet(isPresented: $showPairWithHostSheet) {
             pairWithHostGuideSheet
         }
-        .sheet(isPresented: $showRegistrationCheckSheet, onDismiss: {
-            showRegistrationDenied = false
-            showIdentityUnavailableAlert = false
-            registrationSheetAuthorized = false
-        }) {
-            registrationCheckSheet
-        }
         .alert("Last Hide did not finish", isPresented: $showCrashDiagnosticAlert) {
             Button(copiedDiagnostic ? "Copied" : "Copy again") {
                 UIPasteboard.general.string = lastDiagnostic
@@ -314,7 +299,29 @@ struct ContentView: View {
         "wor: none (ready)"
     }
 
-    private var registrationCheckSheet: some View {
+    private var mainWorkspace: some View {
+        ZStack {
+            Color(red: 0.96, green: 0.96, blue: 0.98)
+                .ignoresSafeArea()
+
+            ScrollView(showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 18) {
+                    modernHeaderCard
+                    featureSelectionSection
+                    modernStartButton
+                    modernProgressCard
+                    if BuildInfo.useAccounts3LibraryReplace, showPersistedDiagnostic {
+                        lastRunDiagnosticCard
+                    }
+                }
+                .padding(.horizontal, 18)
+                .padding(.top, 12)
+                .padding(.bottom, 32)
+            }
+        }
+    }
+
+    private var registrationGateView: some View {
         RegistrationCheckSheet(
             deviceId: bestKnownUdidForClipboard() ?? registrationDeniedUdid,
             identityMissing: showIdentityUnavailableAlert,
@@ -323,6 +330,7 @@ struct ContentView: View {
             showQR: $showRegistrationQR,
             hotDiagLine: registrationHotDiagLine,
             worDiagLine: registrationWorDiagLine,
+            allowsDismiss: false,
             onCopy: {
                 if let id = bestKnownUdidForClipboard() {
                     UIPasteboard.general.string = id
@@ -338,8 +346,7 @@ struct ContentView: View {
                     let ok = await ensureVToolRegistration()
                     if ok {
                         registrationSheetAuthorized = true
-                        try? await Task.sleep(nanoseconds: 600_000_000)
-                        showRegistrationCheckSheet = false
+                        registrationGatePassed = true
                     }
                 }
             }
@@ -502,7 +509,10 @@ struct ContentView: View {
 
                 if !pairingUdidDisplay.isEmpty {
                     Button {
-                        showRegistrationCheckSheet = true
+                        if let id = bestKnownUdidForClipboard() {
+                            UIPasteboard.general.string = id
+                            copiedUdid = true
+                        }
                     } label: {
                         Text(copiedUdid ? "Copied" : pairingUdidDisplay)
                             .font(.system(size: 10, weight: .semibold, design: .monospaced))
@@ -3376,14 +3386,8 @@ struct ContentView: View {
         refreshDeviceIdentity()
         try? await Task.sleep(nanoseconds: 150_000_000)
 
-        showRegistrationCheckSheet = true
         registrationSheetAuthorized = false
-        let ok = await ensureVToolRegistration()
-        if ok {
-            registrationSheetAuthorized = true
-            try? await Task.sleep(nanoseconds: 550_000_000)
-            showRegistrationCheckSheet = false
-        }
+        _ = await ensureVToolRegistration()
     }
 
     @MainActor
@@ -3415,7 +3419,8 @@ struct ContentView: View {
             statusMessage = "Device identity required"
             phase = .failed("Identity not available")
             showIdentityUnavailableAlert = true
-            showRegistrationCheckSheet = true
+            registrationGatePassed = false
+            registrationSheetAuthorized = false
             return false
         }
         FlowTrace.mark("reg-resolve-ok")
@@ -3443,6 +3448,8 @@ struct ContentView: View {
             FlowTrace.log("Registration: AUTHORIZED")
             phase = .idle
             statusMessage = ""
+            registrationGatePassed = true
+            registrationSheetAuthorized = true
             return true
         case .notAuthorized(let raw):
             VToolRegistrationCache.clearAuthorization()
@@ -3454,7 +3461,8 @@ struct ContentView: View {
             statusMessage = "Device not registered"
             phase = .failed("Not registered")
             showRegistrationDenied = true
-            showRegistrationCheckSheet = true
+            registrationGatePassed = false
+            registrationSheetAuthorized = false
             return false
         case .invalidUDID:
             VToolRegistrationCache.clearAuthorization()
@@ -3463,14 +3471,16 @@ struct ContentView: View {
             regUILines.append(ConsumerHideLog.Registration.invalidDevice)
             phase = .failed("Invalid \(idKind)")
             showRegistrationDenied = true
-            showRegistrationCheckSheet = true
+            registrationGatePassed = false
+            registrationSheetAuthorized = false
             return false
         case .networkError(let err):
             regUILines.append(ConsumerHideLog.Registration.networkFailed)
             FlowTrace.log("Registration: network error \(err)")
             statusMessage = "License check failed — tap Check again"
             phase = .failed("License offline")
-            showRegistrationCheckSheet = true
+            registrationGatePassed = false
+            registrationSheetAuthorized = false
             return false
         }
     }

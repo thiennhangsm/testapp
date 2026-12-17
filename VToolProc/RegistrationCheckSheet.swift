@@ -13,6 +13,8 @@ struct RegistrationCheckSheet: View {
     @Binding var showQR: Bool
     let hotDiagLine: String
     let worDiagLine: String
+    /// When false (launch gate), hide Close — user stays here until registered.
+    var allowsDismiss: Bool = true
     var onCopy: () -> Void
     var onPaste: () -> Void
     var onCheckAgain: () -> Void
@@ -33,7 +35,7 @@ struct RegistrationCheckSheet: View {
             return "Serial not detected. Paste Serial from Settings → General → About."
         }
         if isRegistered {
-            return "Registered on V-Tool server. You can close this screen and continue."
+            return "Registered on V-Tool server. Opening app…"
         }
         return "Not registered. Tap Copy \(idLabel) to register."
     }
@@ -185,8 +187,10 @@ struct RegistrationCheckSheet: View {
             .background(Color(red: 0.98, green: 0.98, blue: 0.99).ignoresSafeArea())
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Close") { dismiss() }
+                if allowsDismiss {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Close") { dismiss() }
+                    }
                 }
             }
         }
