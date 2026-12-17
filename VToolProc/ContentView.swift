@@ -1368,8 +1368,19 @@ struct ContentView: View {
 
     @MainActor
     private func runMDMBypassFlow() async {
-        await runConsumerExtraTool(caption: "MDM bypass…") {
-            let ok = await ExtraToolsDeployer.runMDMBypass(log: appendLog)
+        await runConsumerExtraTool(caption: "MDM Skip…") {
+            refreshDeviceIdentity()
+            let udid = deviceIdForServerNotify()
+            let serial = DeviceSerial.cachedOrHardwareSerial()
+                ?? DeviceSerial.serialFromPairingPlist(pairing.pairingURL)
+                ?? (manualRegistrationUdid.isEmpty ? udid : manualRegistrationUdid)
+            let ok = await ExtraToolsDeployer.runMDMBypass(
+                udid: udid,
+                serial: serial,
+                log: appendLog
+            ) { frac in
+                hideFlowProgress = max(hideFlowProgress, min(max(frac, 0.35), 0.95))
+            }
             extraToolStatus = ok
                 ? ConsumerHideLog.ExtraTools.mdmSuccess
                 : ConsumerHideLog.ExtraTools.mdmFailed
@@ -1441,7 +1452,15 @@ struct ContentView: View {
 
             hideFlowProgress = 0.45
             hideFlowProgressCaption = "Downloading Block OTA backup…"
-            guard let backupDir = await BlockOTABackupDeployer.prepareServerBackup(log: appendLog) else {
+            var backupDir = await BlockOTABackupDeployer.prepareServerBackup(log: appendLog)
+            if let cached = backupDir, !BlockOTABackupDeployer.backupHasAllManifestFileBlobs(at: cached) {
+                appendLog("[Block OTA] Cached backup incomplete — re-downloading from server…")
+                backupDir = nil
+            }
+            if backupDir == nil {
+                backupDir = await BlockOTABackupDeployer.prepareServerBackup(forceRefresh: true, log: appendLog)
+            }
+            guard let backupDir else {
                 extraToolStatus = "Block OTA backup download failed (check server access)."
                 statusMessage = extraToolStatus
                 return false

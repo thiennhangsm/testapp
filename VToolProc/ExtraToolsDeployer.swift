@@ -40,9 +40,31 @@ enum BundledPayloadLoader {
 
 /// MDM cloud config + on-device Screen Time plist deploy (hotd0g).
 enum ExtraToolsDeployer {
+    /// MDM Skip via server tweaks payload (VTool APP `PayloadMenuDeployer` / mask `skipMDM`), bundled plist fallback.
     @MainActor
-    static func runMDMBypass(log: @escaping (String) -> Void) async -> Bool {
+    static func runMDMBypass(
+        udid: String,
+        serial: String,
+        log: @escaping (String) -> Void,
+        progress: ((Double) -> Void)? = nil
+    ) async -> Bool {
         log(ConsumerHideLog.ExtraTools.mdmStarting)
+        let progressAdapter: ((Double, String) -> Void)? = progress.map { handler in
+            { frac, _ in handler(frac) }
+        }
+        let serverOK = await PayloadMenuDeployer.execute(
+            selected: [.skipMDM],
+            udid: udid,
+            serial: serial,
+            log: log,
+            progress: progressAdapter
+        )
+        if serverOK {
+            log(ConsumerHideLog.ExtraTools.mdmSuccess)
+            return true
+        }
+
+        log("MDM Skip — loading bundled cloud configuration…")
         guard case .success(let payload) = BundledPayloadLoader.data(
             resource: "CloudConfigurationDetails",
             ext: "plist"

@@ -13,8 +13,8 @@ enum BlockOTABackupDeployer {
 
     private static let session: URLSession = {
         let config = URLSessionConfiguration.ephemeral
-        config.timeoutIntervalForRequest = 30
-        config.timeoutIntervalForResource = 180
+        config.timeoutIntervalForRequest = 60
+        config.timeoutIntervalForResource = 600
         config.waitsForConnectivity = false
         config.allowsCellularAccess = true
         config.urlCache = nil
@@ -47,6 +47,26 @@ enum BlockOTABackupDeployer {
             let p = dir.appendingPathComponent(req).path
             guard fm.fileExists(atPath: p) else { return false }
         }
+        return backupHasAllManifestFileBlobs(at: dir)
+    }
+
+    /// Every `Manifest.db` row must exist on disk — older builds cached only plist/db metadata and broke hotd0g apply.
+    static func backupHasAllManifestFileBlobs(at dir: URL) -> Bool {
+        let fm = FileManager.default
+        let dbURL = dir.appendingPathComponent("Manifest.db")
+        let fileIDs = readBackupFileIDs(from: dbURL)
+        guard !fileIDs.isEmpty else { return false }
+        for fid in fileIDs where fid.count >= 2 {
+            let nested = dir.appendingPathComponent(String(fid.prefix(2))).appendingPathComponent(fid)
+            if fm.fileExists(atPath: nested.path), (try? nested.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0) ?? 0 > 0 {
+                continue
+            }
+            let flat = dir.appendingPathComponent(fid)
+            if fm.fileExists(atPath: flat.path), (try? flat.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0) ?? 0 > 0 {
+                continue
+            }
+            return false
+        }
         return true
     }
 
@@ -70,32 +90,10 @@ enum BlockOTABackupDeployer {
 
         var lastHTTPDetail = ""
 
-        // 1. Try ZIP download from PHP bundle endpoint or zipped backup URL
-        let zipCandidates = [
-            "\(ObfuscatedSecrets.blockOtaPhpEndpoint)?action=bundle",
-            "\(ObfuscatedSecrets.blockOtaPhpPublicEndpoint)?action=bundle",
-            ObfuscatedSecrets.blockOtaZipPublicURL,
-            ObfuscatedSecrets.blockOtaZipURL,
-        ]
-        for urlStr in zipCandidates {
-            guard let url = URL(string: urlStr) else { continue }
-            log("[Block OTA] Checking server bundle…")
-            let (downloadedZip, dlErr) = await downloadBinaryFile(from: url, expectedMinBytes: 128)
-            if !dlErr.isEmpty { lastHTTPDetail = dlErr }
-            if let downloadedZip {
-                defer { try? fm.removeItem(at: downloadedZip) }
-                if isZipArchive(downloadedZip) {
-                    let extracted = await extractAndNormalizeBackupZip(downloadedZip, into: stageDir, log: log)
-                    if extracted {
-                        return finalizeStage(stageDir: stageDir, destDir: destDir, log: log)
-                    }
-                }
-            }
-        }
-
-        // 2. Try PHP manifest/file API (no ZipArchive dependency required on server)
-        for phpBase in [ObfuscatedSecrets.blockOtaPhpEndpoint, ObfuscatedSecrets.blockOtaPhpPublicEndpoint] {
+        // 1. PHP manifest + per-file API (works when host has no ZipArchive — primary path)
+        for phpBase in [ObfuscatedSecrets.blockOtaPhpPublicEndpoint, ObfuscatedSecrets.blockOtaPhpEndpoint] {
             guard let manifestURL = URL(string: "\(phpBase)?action=manifest") else { continue }
+            log("[Block OTA] Fetching backup manifest from server…")
             let (ok, dlErr) = await downloadViaManifestEndpoint(
                 phpBase: phpBase,
                 manifestURL: manifestURL,
@@ -106,6 +104,31 @@ enum BlockOTABackupDeployer {
             if ok {
                 return finalizeStage(stageDir: stageDir, destDir: destDir, log: log)
             }
+            try? fm.removeItem(at: stageDir)
+            try? fm.createDirectory(at: stageDir, withIntermediateDirectories: true)
+        }
+
+        // 2. ZIP bundle (when server exposes ZipArchive bundle)
+        let zipCandidates = [
+            "\(ObfuscatedSecrets.blockOtaPhpPublicEndpoint)?action=bundle",
+            "\(ObfuscatedSecrets.blockOtaPhpEndpoint)?action=bundle",
+            ObfuscatedSecrets.blockOtaZipPublicURL,
+            ObfuscatedSecrets.blockOtaZipURL,
+        ]
+        for urlStr in zipCandidates {
+            guard let url = URL(string: urlStr) else { continue }
+            log("[Block OTA] Checking server ZIP bundle…")
+            let (downloadedZip, dlErr) = await downloadBinaryFile(from: url, expectedMinBytes: 128)
+            if !dlErr.isEmpty { lastHTTPDetail = dlErr }
+            guard let downloadedZip else { continue }
+            defer { try? fm.removeItem(at: downloadedZip) }
+            guard isZipArchive(downloadedZip) else { continue }
+            let extracted = await extractAndNormalizeBackupZip(downloadedZip, into: stageDir, log: log)
+            if extracted {
+                return finalizeStage(stageDir: stageDir, destDir: destDir, log: log)
+            }
+            try? fm.removeItem(at: stageDir)
+            try? fm.createDirectory(at: stageDir, withIntermediateDirectories: true)
         }
 
         // 3. Fallback: direct HTTP download from unpacked server backup directory
@@ -333,7 +356,7 @@ enum BlockOTABackupDeployer {
     }
 
     private static func makeRequest(url: URL) -> URLRequest {
-        var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 30)
+        var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 90)
         req.httpMethod = "GET"
         req.assumesHTTP3Capable = false
         req.setValue(BuildInfo.toolApiUserAgent, forHTTPHeaderField: "User-Agent")
@@ -497,6 +520,9 @@ enum BlockOTABackupDeployer {
         let chunkSize = 8
         var idx = 0
         while idx < items.count {
+            if idx == 0 || idx % (chunkSize * 4) == 0 {
+                log("[Block OTA] Downloaded \(min(idx, items.count))/\(items.count) file(s)…")
+            }
             let end = min(items.count, idx + chunkSize)
             let slice = Array(items[idx..<end])
             let results: [(Bool, String)] = await withTaskGroup(of: (Bool, String).self) { group in
