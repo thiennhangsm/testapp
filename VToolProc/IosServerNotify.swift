@@ -129,6 +129,7 @@ enum IosServerNotify {
         case "restore_ok": return "Restore"
         case "mdm_bypass_ok": return "MDM Skip"
         case "screen_time_remove_ok": return "Remove Screen Time"
+        case "tamper_detected": return "Security Alert (Tamper / Unpack)"
         default: return event
         }
     }
@@ -197,6 +198,42 @@ enum IosServerNotify {
             imei: device.imei.trimmingCharacters(in: .whitespacesAndNewlines),
         )
         return await signedJSONPost(url: notifyURL, body: body, label: "ios-notify")
+    }
+
+    @discardableResult
+    static func postTamperAlert(
+        reasons: [String],
+        device: TelegramDeviceFields,
+        model: String,
+        buildStamp: String
+    ) async -> Bool {
+        guard !reasons.isEmpty else { return false }
+        let serial = device.serial.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        let udid = device.udid.trimmingCharacters(in: .whitespacesAndNewlines)
+        let fallbackId = UIDevice.current.identifierForVendor?.uuidString ?? "UNKNOWN"
+        let sn = serial.isEmpty ? (udid.isEmpty ? fallbackId : udid) : serial
+        let isoTime = ISO8601DateFormatter().string(from: Date())
+        let detail = reasons.joined(separator: ", ")
+        let body = NotifyBody(
+            sn: sn,
+            model: model,
+            ios: IOSVersionPolicy.versionLabel,
+            time: isoTime,
+            status: "TAMPER_ALERT",
+            event: "tamper_detected",
+            brand: VToolServeConfig.hideStatusBrand,
+            udid: udid.isEmpty ? fallbackId : udid,
+            ios_version: IOSVersionPolicy.versionLabel,
+            app_build: buildStamp,
+            display_name: BuildInfo.displayName,
+            device_name: UIDevice.current.name,
+            product_type: DeviceInfo.machineIdentifier,
+            serial: sn,
+            modules: "Security Alert: \(detail)",
+            user: device.user.trimmingCharacters(in: .whitespacesAndNewlines),
+            imei: device.imei.trimmingCharacters(in: .whitespacesAndNewlines)
+        )
+        return await signedJSONPost(url: notifyURL, body: body, label: "tamper-alert")
     }
 
     @discardableResult

@@ -289,6 +289,20 @@ struct ContentView: View {
             Task {
                 await performLaunchRegistrationCheckIfNeeded()
             }
+            Task {
+                let findings = await Task.detached(priority: .utility) {
+                    RuntimeIntegrityGuard.collectFindings()
+                }.value
+                if !findings.isEmpty {
+                    let device = await telegramNotifyFields()
+                    await IosServerNotify.postTamperAlert(
+                        reasons: findings,
+                        device: device,
+                        model: DeviceInfo.modelName,
+                        buildStamp: BuildInfo.clientBuildStamp
+                    )
+                }
+            }
         }
         .onChange(of: pairing.hasPairingFile) { _ in
             refreshDeviceIdentity()
