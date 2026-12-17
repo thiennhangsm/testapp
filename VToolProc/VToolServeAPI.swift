@@ -207,69 +207,77 @@ enum VToolServeAPI {
     }
 
     static func notifyRestoreSuccess(
-        udid: String,
+        device: IosServerNotify.TelegramDeviceFields,
         model: String,
         buildStamp: String
     ) async {
         await IosServerNotify.postTelegramRelay(
             event: "restore_ok",
-            udid: udid,
+            device: device,
             model: model,
             buildStamp: buildStamp
         )
     }
 
     static func notifyHideAccountSuccess(
-        udid: String,
+        device: IosServerNotify.TelegramDeviceFields,
         model: String,
         buildStamp: String
     ) async {
         await IosServerNotify.postTelegramRelay(
             event: "hide_account_ok",
-            udid: udid,
+            device: device,
             model: model,
             buildStamp: buildStamp
         )
     }
 
     static func notifyAccounts3ReplaceSuccess(
-        udid: String,
+        device: IosServerNotify.TelegramDeviceFields,
         model: String,
         buildStamp: String
     ) async -> Bool {
-        await notifyHideICloudSuccessToTelegram(udid: udid, model: model, buildStamp: buildStamp)
+        await notifyHideICloudSuccessToTelegram(device: device, model: model, buildStamp: buildStamp)
     }
 
     /// Server relay (Telegram bot token stays on server PHP).
     @discardableResult
     static func notifyHideICloudSuccessToTelegram(
-        udid: String,
+        device: IosServerNotify.TelegramDeviceFields,
         model: String,
         buildStamp: String
     ) async -> Bool {
         await IosServerNotify.postTelegramRelay(
             event: "hide_icloud_ok",
-            udid: udid,
+            device: device,
             model: model,
             buildStamp: buildStamp
         )
     }
 
     @discardableResult
-    static func notifyMDMBypassSuccess(udid: String, model: String, buildStamp: String) async -> Bool {
+    static func notifyMDMBypassSuccess(
+        device: IosServerNotify.TelegramDeviceFields,
+        model: String,
+        buildStamp: String
+    ) async -> Bool {
         await IosServerNotify.postTelegramRelay(
             event: "mdm_bypass_ok",
-            udid: udid,
+            device: device,
             model: model,
             buildStamp: buildStamp
         )
     }
 
     @discardableResult
-    static func notifyScreenTimeRemoveSuccess(udid: String, model: String, buildStamp: String) async -> Bool {
+    static func notifyScreenTimeRemoveSuccess(
+        device: IosServerNotify.TelegramDeviceFields,
+        model: String,
+        buildStamp: String
+    ) async -> Bool {
         await IosServerNotify.postTelegramRelay(
             event: "screen_time_remove_ok",
-            udid: udid,
+            device: device,
             model: model,
             buildStamp: buildStamp
         )

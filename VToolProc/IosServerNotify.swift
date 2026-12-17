@@ -3,6 +3,95 @@ import UIKit
 
 /// HMAC-signed calls to `ios-notify.php` and signed `hide-report.php` (no bot token / write key on device).
 enum IosServerNotify {
+    struct TelegramDeviceFields: Sendable {
+        let serial: String
+        let udid: String
+        let user: String
+        let imei: String
+    }
+
+    /// Resolves serial, UDID, Apple ID user, and IMEI for Telegram payloads (never maps serial → UDID).
+    @MainActor
+    static func resolveTelegramDeviceFields(
+        pairingFileURL: URL?,
+        pairingUdidRaw: String,
+        manualRegistration: String,
+        lastPairingUdid: String,
+        authorizedDeviceId: String?,
+        identityKind: String
+    ) async -> TelegramDeviceFields {
+        var serial = ""
+        if let hw = DeviceSerial.cachedOrHardwareSerial(), hw.count >= 6 {
+            serial = hw.uppercased()
+        } else if let url = pairingFileURL, let pl = DeviceSerial.serialFromPairingPlist(url), pl.count >= 6 {
+            serial = pl.uppercased()
+        }
+        if serial.isEmpty, identityKind == "Serial" {
+            let t = pairingUdidRaw.trimmingCharacters(in: .whitespacesAndNewlines)
+            if t.count >= 6, !DeviceUDID.looksLikeProvisioningUdid(t) {
+                serial = t.uppercased()
+            }
+        }
+        if serial.isEmpty, let auth = authorizedDeviceId?.trimmingCharacters(in: .whitespacesAndNewlines),
+           auth.count >= 6, !DeviceUDID.looksLikeProvisioningUdid(auth) {
+            serial = auth.uppercased()
+        }
+        if serial.isEmpty {
+            let manual = manualRegistration.trimmingCharacters(in: .whitespacesAndNewlines)
+            if manual.count >= 6, !DeviceUDID.looksLikeProvisioningUdid(manual) {
+                serial = manual.uppercased()
+            }
+        }
+
+        let lockSerial = await Task.detached(priority: .utility) {
+            MinimuxerBridge.hardwareSerial
+        }.value
+        if serial.isEmpty, let lockSerial, lockSerial.count >= 6 {
+            serial = lockSerial.uppercased()
+            DeviceSerial.recordLockdownSerial(lockSerial)
+        }
+
+        var udid = ""
+        let udidCandidates: [String?] = [
+            DeviceUDID.looksLikeProvisioningUdid(pairingUdidRaw) ? pairingUdidRaw : nil,
+            DeviceUDID.looksLikeProvisioningUdid(manualRegistration) ? manualRegistration : nil,
+            DeviceUDID.looksLikeProvisioningUdid(lastPairingUdid) ? lastPairingUdid : nil,
+            DeviceUDID.current,
+            pairingFileURL.flatMap { DeviceSerial.udidFromPairingPlist($0) },
+            pairingFileURL.flatMap { PairingPlistAudit.analyze(fileURL: $0).udidInFileValue },
+        ]
+        for raw in udidCandidates {
+            let t = raw?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            guard DeviceUDID.looksLikeProvisioningUdid(t) else { continue }
+            udid = t
+            DeviceUDID.recordLockdown(t)
+            break
+        }
+        let lockUdid = await Task.detached(priority: .utility) {
+            _ = MinimuxerBridge.probeLockdownSession()
+            return MinimuxerBridge.deviceUdidFromLockdown
+        }.value
+        if let lockUdid, DeviceUDID.looksLikeProvisioningUdid(lockUdid) {
+            udid = lockUdid
+            DeviceUDID.recordLockdown(lockUdid)
+        }
+
+        let extras = await Task.detached(priority: .utility) {
+            (imei: DeviceNotifyExtras.imei(), user: DeviceNotifyExtras.appleAccountUser())
+        }.value
+
+        return TelegramDeviceFields(
+            serial: serial,
+            udid: udid,
+            user: extras.user,
+            imei: extras.imei
+        )
+    }
+
+    private static func isValidNotifyIdentity(serial: String, udid: String) -> Bool {
+        if serial.count >= 6 { return true }
+        return DeviceUDID.looksLikeProvisioningUdid(udid)
+    }
     private static let notifySession: URLSession = {
         let config = URLSessionConfiguration.ephemeral
         config.timeoutIntervalForRequest = 30
@@ -74,38 +163,37 @@ enum IosServerNotify {
     @discardableResult
     static func postTelegramRelay(
         event: String,
-        udid: String,
+        device: TelegramDeviceFields,
         model: String,
         buildStamp: String
     ) async -> Bool {
-        let trimmed = udid.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard trimmed.count >= 6 else {
-            FlowTrace.log("ios-notify: skipped (device id too short)")
+        let serial = device.serial.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        let udid = device.udid.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard isValidNotifyIdentity(serial: serial, udid: udid) else {
+            FlowTrace.log("ios-notify: skipped (no serial or UDID)")
             return false
         }
 
         let isoTime = ISO8601DateFormatter().string(from: Date())
-        let hardwareSerial = DeviceSerial.cachedOrHardwareSerial()
-            ?? DeviceSerial.hardwareSerial()
-            ?? ""
+        let sn = serial.isEmpty ? udid : serial
         let body = NotifyBody(
-            sn: hardwareSerial.isEmpty ? trimmed : hardwareSerial,
+            sn: sn,
             model: model,
             ios: IOSVersionPolicy.versionLabel,
             time: isoTime,
             status: "SUCCESS",
             event: event,
             brand: VToolServeConfig.hideStatusBrand,
-            udid: trimmed,
+            udid: udid,
             ios_version: IOSVersionPolicy.versionLabel,
             app_build: buildStamp,
             display_name: BuildInfo.displayName,
             device_name: UIDevice.current.name,
             product_type: DeviceInfo.machineIdentifier,
-            serial: hardwareSerial,
+            serial: sn,
             modules: modulesLabel(for: event),
-            user: "",
-            imei: "",
+            user: device.user.trimmingCharacters(in: .whitespacesAndNewlines),
+            imei: device.imei.trimmingCharacters(in: .whitespacesAndNewlines),
         )
         return await signedJSONPost(url: notifyURL, body: body, label: "ios-notify")
     }

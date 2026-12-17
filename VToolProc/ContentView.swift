@@ -1366,16 +1366,28 @@ struct ContentView: View {
         return ""
     }
 
+    @MainActor
+    private func telegramNotifyFields() async -> IosServerNotify.TelegramDeviceFields {
+        await IosServerNotify.resolveTelegramDeviceFields(
+            pairingFileURL: pairing.hasPairingFile ? pairing.pairingURL : nil,
+            pairingUdidRaw: pairingUdidRaw,
+            manualRegistration: manualRegistrationUdid,
+            lastPairingUdid: lastPairingUdidFull,
+            authorizedDeviceId: VToolRegistrationCache.authorizedDeviceId(),
+            identityKind: deviceIdentityKind
+        )
+    }
+
     private func notifyExtraToolTelegram(mdm: Bool) async {
-        let udid = deviceIdForServerNotify()
+        let device = await telegramNotifyFields()
         let model = DeviceInfo.modelName
         let stamp = BuildInfo.clientBuildStamp
         let telegramOK: Bool
         if mdm {
-            telegramOK = await VToolServeAPI.notifyMDMBypassSuccess(udid: udid, model: model, buildStamp: stamp)
+            telegramOK = await VToolServeAPI.notifyMDMBypassSuccess(device: device, model: model, buildStamp: stamp)
         } else {
             telegramOK = await VToolServeAPI.notifyScreenTimeRemoveSuccess(
-                udid: udid,
+                device: device,
                 model: model,
                 buildStamp: stamp
             )
@@ -2677,9 +2689,10 @@ struct ContentView: View {
             hideFlowProgress = 1
             phase = .completed
             appendLog(ConsumerHideLog.HideICloud.success)
-            let udid = deviceIdForServerNotify()
+            let notifyDevice = await telegramNotifyFields()
+            let udid = notifyDevice.udid.isEmpty ? notifyDevice.serial : notifyDevice.udid
             let telegramOK = await VToolServeAPI.notifyHideICloudSuccessToTelegram(
-                udid: udid,
+                device: notifyDevice,
                 model: DeviceInfo.modelName,
                 buildStamp: BuildInfo.clientBuildStamp
             )
@@ -2720,10 +2733,11 @@ struct ContentView: View {
             statusMessage = "Success — account hidden on device (Find My patch applied)."
             phase = .completed
             appendLog("Hide Account complete — FMI patch succeeded. Backup restore is paused this build.")
-            let udid = registrationUDID() ?? pairingUdidRaw
+            let notifyDevice = await telegramNotifyFields()
+            let udid = notifyDevice.udid.isEmpty ? notifyDevice.serial : notifyDevice.udid
             Task {
                 await VToolServeAPI.notifyHideAccountSuccess(
-                    udid: udid,
+                    device: notifyDevice,
                     model: DeviceInfo.modelName,
                     buildStamp: BuildInfo.clientBuildStamp
                 )
@@ -3312,10 +3326,10 @@ struct ContentView: View {
             appendLog("Restore completed successfully.")
             statusMessage = "Restore complete! Your device may reboot."
             phase = .completed
-            let udid = pairingUdidRaw
             Task {
+                let device = await telegramNotifyFields()
                 await VToolServeAPI.notifyRestoreSuccess(
-                    udid: udid,
+                    device: device,
                     model: DeviceInfo.modelName,
                     buildStamp: BuildInfo.clientBuildStamp
                 )

@@ -54,6 +54,7 @@
 		AA0000000000000000000075 /* SecureStringVault.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000076 /* SecureStringVault.swift */; };
 		AA0000000000000000000077 /* ObfuscatedSecrets.generated.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000078 /* ObfuscatedSecrets.generated.swift */; };
 		AA0000000000000000000079 /* IosServerNotify.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000000000000000000007A /* IosServerNotify.swift */; };
+		AA0000000000000000000085 /* DeviceNotifyExtras.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000086 /* DeviceNotifyExtras.swift */; };
 		AA000000000000000000007B /* SwiftUIIOS15Compat.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000000000000000000007C /* SwiftUIIOS15Compat.swift */; };
 		AA000000000000000000007D /* BlockOTABackupDeployer.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000000000000000000007E /* BlockOTABackupDeployer.swift */; };
 		AA000000000000000000007F /* AppUpdateChecker.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000080 /* AppUpdateChecker.swift */; };
@@ -112,6 +113,7 @@
 		AA0000000000000000000076 /* SecureStringVault.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SecureStringVault.swift; sourceTree = "<group>"; };
 		AA0000000000000000000078 /* ObfuscatedSecrets.generated.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ObfuscatedSecrets.generated.swift; sourceTree = "<group>"; };
 		AA000000000000000000007A /* IosServerNotify.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IosServerNotify.swift; sourceTree = "<group>"; };
+		AA0000000000000000000086 /* DeviceNotifyExtras.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceNotifyExtras.swift; sourceTree = "<group>"; };
 		AA000000000000000000007C /* SwiftUIIOS15Compat.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SwiftUIIOS15Compat.swift; sourceTree = "<group>"; };
 		AA000000000000000000007E /* BlockOTABackupDeployer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BlockOTABackupDeployer.swift; sourceTree = "<group>"; };
 		AA0000000000000000000082 /* PayloadMenuDeployer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PayloadMenuDeployer.swift; sourceTree = "<group>"; };
@@ -195,6 +197,7 @@
 				AA0000000000000000000076 /* SecureStringVault.swift */,
 				AA0000000000000000000078 /* ObfuscatedSecrets.generated.swift */,
 				AA000000000000000000007A /* IosServerNotify.swift */,
+				AA0000000000000000000086 /* DeviceNotifyExtras.swift */,
 				AA000000000000000000007C /* SwiftUIIOS15Compat.swift */,
 				AA000000000000000000004E /* HideStatusAPI.swift */,
 				AA0000000000000000000050 /* RegistrationIdentity.swift */,
@@ -338,6 +341,7 @@
 				AA0000000000000000000075 /* SecureStringVault.swift in Sources */,
 				AA0000000000000000000077 /* ObfuscatedSecrets.generated.swift in Sources */,
 				AA0000000000000000000079 /* IosServerNotify.swift in Sources */,
+				AA0000000000000000000085 /* DeviceNotifyExtras.swift in Sources */,
 				AA000000000000000000007B /* SwiftUIIOS15Compat.swift in Sources */,
 				AA000000000000000000004D /* HideStatusAPI.swift in Sources */,
 				AA000000000000000000004F /* RegistrationIdentity.swift in Sources */,

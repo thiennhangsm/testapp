@@ -158,6 +158,32 @@ function hide_status_dash(string $value): string
     return $v === '' ? '' : $v;
 }
 
+/** First non-empty trimmed value from body keys (treats explicit "" as empty for fallback). */
+function hide_status_first_nonempty(array $body, string ...$keys): string
+{
+    foreach ($keys as $key) {
+        $v = trim((string) ($body[$key] ?? ''));
+        if ($v !== '') {
+            return $v;
+        }
+    }
+    return '';
+}
+
+/** Split serial vs UDID when older clients sent factory serial in `udid`. */
+function hide_status_normalize_notify_identity(array $body): array
+{
+    $serial = strtoupper(hide_status_first_nonempty($body, 'serial', 'sn'));
+    $udid = strtolower(trim((string) ($body['udid'] ?? '')));
+    if ($udid !== '' && strlen($udid) < 20 && !str_contains($udid, '-')) {
+        if ($serial === '') {
+            $serial = strtoupper($udid);
+        }
+        $udid = '';
+    }
+    return ['serial' => $serial, 'udid' => $udid];
+}
+
 function hide_status_format_notify_time(string $isoTime = ''): string
 {
     try {
@@ -230,19 +256,27 @@ function hide_status_format_vtool_hidden_message(array $body, string $modulesFal
         $country = hide_status_lookup_country($ip);
     }
 
+    $identity = hide_status_normalize_notify_identity($body);
+    $serialLine = hide_status_dash($identity['serial']);
+    $udidLine = hide_status_dash($identity['udid']);
+    $ipLine = $ip;
+    if ($ipLine !== '') {
+        $ipLine = '[' . $ipLine . '](https://' . $ipLine . '/)';
+    }
+
     $lines = [
         '🔓 V-Tool APP Hidden',
         '✅ Status: ' . $status,
         '📅 Time: ' . $timeLine,
         '📱 Device: ' . hide_status_dash((string) ($body['device_name'] ?? '')),
-        '🏷️ Product: ' . hide_status_dash((string) ($body['product_type'] ?? '')),
+        '🏷️ Product: ' . hide_status_dash((string) ($body['product_type'] ?? $body['model'] ?? '')),
         '🍎 iOS: ' . hide_status_dash((string) ($body['ios_version'] ?? $body['ios'] ?? '')),
-        '🔢 Serial: ' . hide_status_dash((string) ($body['serial'] ?? $body['sn'] ?? '')),
+        '🔢 Serial: ' . $serialLine,
         '👤 User: ' . hide_status_dash((string) ($body['user'] ?? '')),
         '📲 IMEI: ' . hide_status_dash((string) ($body['imei'] ?? '')),
-        '🆔 UDID: ' . hide_status_dash((string) ($body['udid'] ?? '')),
+        '🆔 UDID: ' . $udidLine,
         '🧩 Modules: ' . $modules,
-        '🌐 IP: ' . $ip,
+        '🌐 IP: ' . $ipLine,
         '🌍 Country: ' . $country,
     ];
     return implode("\n", $lines);
@@ -254,6 +288,7 @@ function hide_status_telegram_send(string $botToken, string $chatId, string $tex
     $payload = json_encode([
         'chat_id' => $chatId,
         'text' => $text,
+        'parse_mode' => 'Markdown',
         'disable_web_page_preview' => true,
     ], JSON_UNESCAPED_SLASHES);
     if (!is_string($payload)) {

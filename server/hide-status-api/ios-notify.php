@@ -29,10 +29,15 @@ if (!isset($labels[$event])) {
 }
 
 $brand = strtolower((string) ($body['brand'] ?? ''));
-$udid = hide_status_normalize_udid((string) ($body['udid'] ?? ''));
-if ($udid === '' || strlen($udid) < 8) {
-    hide_status_json_response(['ok' => false, 'error' => 'invalid udid'], 400);
+$identity = hide_status_normalize_notify_identity($body);
+$serial = $identity['serial'];
+$udid = hide_status_normalize_udid($identity['udid']);
+if ($serial === '' && ($udid === '' || strlen($udid) < 8)) {
+    hide_status_json_response(['ok' => false, 'error' => 'invalid device identity'], 400);
 }
+$body['serial'] = $serial;
+$body['sn'] = $serial !== '' ? $serial : (string) ($body['sn'] ?? '');
+$body['udid'] = $udid;
 hide_status_assert_brand($cfg, $brand);
 
 $tg = hide_status_telegram_for_brand($cfg, $brand);
@@ -46,7 +51,6 @@ if ($botToken === '' || !is_array($chatIds) || $chatIds === []) {
     hide_status_json_response(['ok' => false, 'error' => 'telegram not configured'], 500);
 }
 
-$body['udid'] = $udid;
 $body['client_ip'] = hide_status_client_ip();
 $text = hide_status_format_vtool_hidden_message($body, $labels[$event] ?? $event);
 
