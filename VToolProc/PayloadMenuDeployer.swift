@@ -609,6 +609,7 @@ enum PayloadMenuDeployer {
         return nil
     }
 
+    @MainActor
     private static func fetchServerTargets(
         mask: UInt32,
         udid: String,

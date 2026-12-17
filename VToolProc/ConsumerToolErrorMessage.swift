@@ -25,7 +25,6 @@ enum ConsumerToolErrorMessage {
         let detail: String
     }
 
-    @MainActor
     enum ToolRunFeedback {
         private(set) static var lastFailureBanner: String = ""
         private(set) static var lastFailureDetail: String = ""
