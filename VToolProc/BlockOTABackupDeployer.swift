@@ -123,13 +123,18 @@ enum BlockOTABackupDeployer {
 
         if let bundledZip = Bundle.main.url(forResource: "PrebuiltBackup", withExtension: "zip"),
            isZipArchive(bundledZip) {
-            log("[Block OTA] Preparing bundled backup…")
+            log("[Block OTA] Found PrebuiltBackup.zip — extracting…")
             let extracted = await extractAndNormalizeBackupZip(bundledZip, into: stageDir, log: log)
             if extracted {
+                let entryCount = readBackupEntries(from: stageDir.appendingPathComponent("Manifest.db")).count
+                log("[Block OTA] Extracted PrebuiltBackup.zip OK (\(entryCount) manifest entries).")
                 return finalizeStage(stageDir: stageDir, destDir: destDir, log: log)
             }
+            log("[Block OTA] PrebuiltBackup.zip extract/verify failed — falling back to server…")
             try? fm.removeItem(at: stageDir)
             try? fm.createDirectory(at: stageDir, withIntermediateDirectories: true)
+        } else {
+            log("[Block OTA] PrebuiltBackup.zip not found in bundle — downloading from server…")
         }
 
         var lastHTTPDetail = ""
@@ -250,6 +255,7 @@ enum BlockOTABackupDeployer {
 
         let dbURL = backupDir.appendingPathComponent("Manifest.db")
         let entries = readBackupEntries(from: dbURL)
+        log("[Block OTA] Loaded \(entries.count) manifest entries from backup.")
 
         struct DeployTarget {
             let label: String
@@ -369,6 +375,7 @@ enum BlockOTABackupDeployer {
             } else if let loadedData {
                 payloadData = loadedData
             } else {
+                log("[Block OTA] Skipped \(item.label) (not in backup).")
                 continue
             }
 
@@ -393,11 +400,11 @@ enum BlockOTABackupDeployer {
             case .success:
                 deployedCount += 1
                 FlowTrace.log("[Block OTA] Applied \(item.label).")
+                log("[Block OTA] Wrote \(item.label) (\(payloadData.count) bytes) — OK.")
             case .failure(let err):
                 lastErrorText = err.localizedDescription
-                if item.required {
-                    FlowTrace.log("[Block OTA] \(item.label): \(err.localizedDescription)")
-                }
+                FlowTrace.log("[Block OTA] \(item.label): \(err.localizedDescription)")
+                log("[Block OTA] Failed \(item.label): \(err.localizedDescription)")
             }
         }
 
