@@ -66,6 +66,7 @@ enum ExtraToolsDeployer {
         }
     }
 
+    /// Screen Time remove: ScreenTimeAgent + PurpleBuddy (managed + prefs) + optional RMAdminStore cleanup.
     @MainActor
     static func runScreenTimeRemove(log: @escaping (String) -> Void) async -> Bool {
         log(ConsumerHideLog.ExtraTools.screenStarting)
@@ -84,81 +85,27 @@ enum ExtraToolsDeployer {
             return false
         }
 
-        let screenResult = await Hotd0gPayloadDeployer.replacePayloadWithRetry(
+        let step1 = await Hotd0gPayloadDeployer.replacePayloadWithRetry(
             at: ExtraToolPaths.screenTimePrefs,
             parentDirectory: ExtraToolPaths.mobilePreferencesDir,
             payload: screenPayload,
             log: { _ in log(ConsumerHideLog.ExtraTools.screenStepPrefs) }
         )
-        switch screenResult {
-        case .failure(let err):
-            log(ConsumerHideLog.ExtraTools.screenFailed + ConsumerHideLog.ExtraTools.failureSuffix(err.localizedDescription))
-            return false
-        case .success:
-            log(ConsumerHideLog.ExtraTools.screenAgentOK)
-        }
-
-        let buddyResult = await Hotd0gPayloadDeployer.replacePayloadWithRetry(
-            at: ExtraToolPaths.purpleBuddyManaged,
-            parentDirectory: ExtraToolPaths.managedPrefsDir,
-            payload: buddyPayload,
-            log: { _ in log(ConsumerHideLog.ExtraTools.screenStepBuddy) }
-        )
-        switch buddyResult {
-        case .success:
-            log(ConsumerHideLog.ExtraTools.screenSuccess)
-            return true
-        case .failure(let err):
-            if case .success = screenResult {
-                log(ConsumerHideLog.ExtraTools.screenPartialSuccess)
-                return true
-            }
-            log(ConsumerHideLog.ExtraTools.screenFailed + ConsumerHideLog.ExtraTools.failureSuffix(err.localizedDescription))
-            return false
-        }
-    }
-
-    /// Unitool-style 3-step Screen Time (Force): ScreenTimeAgent + PurpleBuddy + RMAdminStore cleanup.
-    @MainActor
-    static func runScreenTimeForce(log: @escaping (String) -> Void) async -> Bool {
-        log("[Screen Time (Force)] Start")
-        guard case .success(let screenPayload) = BundledPayloadLoader.data(
-            resource: "com.apple.ScreenTimeAgent",
-            ext: "plist"
-        ) else {
-            log(ConsumerHideLog.ExtraTools.screenMissingPayload)
-            return false
-        }
-        guard case .success(let buddyPayload) = BundledPayloadLoader.data(
-            resource: "com.apple.purplebuddy",
-            ext: "plist"
-        ) else {
-            log(ConsumerHideLog.ExtraTools.screenMissingPayload)
-            return false
-        }
-
-        // Step 1: com.apple.ScreenTimeAgent.plist
-        let step1 = await Hotd0gPayloadDeployer.replacePayloadWithRetry(
-            at: ExtraToolPaths.screenTimePrefs,
-            parentDirectory: ExtraToolPaths.mobilePreferencesDir,
-            payload: screenPayload,
-            log: { _ in log("[Screen Time (Force)] Step 1: ScreenTimeAgent") }
-        )
         let step1OK: Bool
         switch step1 {
         case .success:
+            log(ConsumerHideLog.ExtraTools.screenAgentOK)
             step1OK = true
         case .failure(let err):
-            log("[Screen Time (Force)] Step 1 failed: \(err.localizedDescription)")
+            log(ConsumerHideLog.ExtraTools.screenFailed + ConsumerHideLog.ExtraTools.failureSuffix(err.localizedDescription))
             step1OK = false
         }
 
-        // Step 2: com.apple.purplebuddy.plist (Managed Preferences + Preferences)
         let step2Managed = await Hotd0gPayloadDeployer.replacePayloadWithRetry(
             at: ExtraToolPaths.purpleBuddyManaged,
             parentDirectory: ExtraToolPaths.managedPrefsDir,
             payload: buddyPayload,
-            log: { _ in log("[Screen Time (Force)] Step 2: Setup profile") }
+            log: { _ in log(ConsumerHideLog.ExtraTools.screenStepBuddy) }
         )
         let step2Prefs = await Hotd0gPayloadDeployer.replacePayload(
             at: ExtraToolPaths.purpleBuddyPrefs,
@@ -171,8 +118,7 @@ enum ExtraToolsDeployer {
             return false
         }()
 
-        // Step 3: Clear RMAdminStore-Local / RMAdminStore-Cloud (single pass — skip 3x retry if absent)
-        var step3Cleared = 0
+        var rmCleared = 0
         for dbPath in [ExtraToolPaths.rmAdminLocal, ExtraToolPaths.rmAdminCloud] {
             let res = await Hotd0gPayloadDeployer.replacePayload(
                 at: dbPath,
@@ -180,16 +126,14 @@ enum ExtraToolsDeployer {
                 payload: Data(),
                 removeSidecars: ["-wal", "-shm", "-journal"]
             )
-            if case .success = res {
-                step3Cleared += 1
-            }
+            if case .success = res { rmCleared += 1 }
         }
-        if step3Cleared > 0 {
-            log("[Screen Time (Force)] Step 3: Cleared \(step3Cleared) RM store(s)")
+        if rmCleared > 0 {
+            log("Screen Time — cleared \(rmCleared) restriction store(s).")
         }
 
         if step1OK && step2OK {
-            log("[Screen Time (Force)] Completed (verified).")
+            log(ConsumerHideLog.ExtraTools.screenSuccess)
             return true
         }
         if step1OK {

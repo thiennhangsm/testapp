@@ -63,10 +63,9 @@ struct ContentView: View {
 
     private enum VToolMenuOption: String, CaseIterable, Identifiable {
         case hideICloud
-        case offIdLock
+        case removeScreenTime
         case mdmBypass
-        case screenRemove
-        case screenTimeForce
+        case offIdLock
         case blockOTA
 
         var id: String { rawValue }
@@ -74,10 +73,9 @@ struct ContentView: View {
         var title: String {
             switch self {
             case .hideICloud: return BuildInfo.primaryActionTitle
+            case .removeScreenTime: return "Remove Screen Time"
+            case .mdmBypass: return "MDM Skip"
             case .offIdLock: return "OFF ID Lock"
-            case .mdmBypass: return "MDM Bypass"
-            case .screenRemove: return "Screen Remove"
-            case .screenTimeForce: return "Screen Time (Force)"
             case .blockOTA: return "Block OTA"
             }
         }
@@ -85,10 +83,9 @@ struct ContentView: View {
         var subtitle: String {
             switch self {
             case .hideICloud: return "Hide iCloud account on device"
+            case .removeScreenTime: return "Remove Screen Time & restrictions"
+            case .mdmBypass: return "Skip MDM cloud configuration"
             case .offIdLock: return "Disable ID Lock & Find My status"
-            case .mdmBypass: return "Bypass MDM cloud configuration"
-            case .screenRemove: return "Remove Screen Time restrictions"
-            case .screenTimeForce: return "Force remove restrictions & Screen Time"
             case .blockOTA: return "Block iOS software updates via backup"
             }
         }
@@ -96,10 +93,9 @@ struct ContentView: View {
         var iconName: String {
             switch self {
             case .hideICloud: return "icloud.slash"
-            case .offIdLock: return "person.crop.circle.badge.xmark"
+            case .removeScreenTime: return "hourglass"
             case .mdmBypass: return "key.horizontal"
-            case .screenRemove: return "hourglass"
-            case .screenTimeForce: return "lock.slash"
+            case .offIdLock: return "person.crop.circle.badge.xmark"
             case .blockOTA: return "arrow.down.circle.dotted"
             }
         }
@@ -107,17 +103,19 @@ struct ContentView: View {
         var iconColor: Color {
             switch self {
             case .hideICloud: return Color(red: 0.08, green: 0.68, blue: 0.45)
-            case .offIdLock: return Color(red: 0.12, green: 0.48, blue: 0.92)
+            case .removeScreenTime: return Color(red: 0.42, green: 0.25, blue: 0.85)
             case .mdmBypass: return Color(red: 0.05, green: 0.65, blue: 0.72)
-            case .screenRemove: return Color(red: 0.42, green: 0.25, blue: 0.85)
-            case .screenTimeForce: return Color(red: 0.90, green: 0.55, blue: 0.10)
+            case .offIdLock: return Color(red: 0.12, green: 0.48, blue: 0.92)
             case .blockOTA: return Color(red: 0.85, green: 0.28, blue: 0.36)
             }
         }
     }
 
     private var availableMenuOptions: [VToolMenuOption] {
-        BuildInfo.useAccounts3LibraryReplace ? VToolMenuOption.allCases : [.hideICloud]
+        if BuildInfo.useAccounts3LibraryReplace {
+            return [.hideICloud, .removeScreenTime, .mdmBypass, .offIdLock, .blockOTA]
+        }
+        return [.hideICloud]
     }
 
     private var isAnyOperationRunning: Bool {
@@ -905,6 +903,18 @@ struct ContentView: View {
                     return
                 }
                 completedNames.append(option.title)
+            case .removeScreenTime:
+                phase = .idle
+                await runScreenTimeRemoveFlow()
+                guard phase == .completed else {
+                    if showRegistrationDenied {
+                        phase = .failed("Not registered")
+                    } else if !showIdentityUnavailableAlert {
+                        phase = .failed(extraToolStatus.isEmpty ? ConsumerHideLog.ExtraTools.screenFailed : extraToolStatus)
+                    }
+                    return
+                }
+                completedNames.append(option.title)
             case .mdmBypass:
                 phase = .idle
                 await runMDMBypassFlow()
@@ -913,30 +923,6 @@ struct ContentView: View {
                         phase = .failed("Not registered")
                     } else if !showIdentityUnavailableAlert {
                         phase = .failed(extraToolStatus.isEmpty ? ConsumerHideLog.ExtraTools.mdmFailed : extraToolStatus)
-                    }
-                    return
-                }
-                completedNames.append(option.title)
-            case .screenRemove:
-                phase = .idle
-                await runScreenRemoveFlow()
-                guard phase == .completed else {
-                    if showRegistrationDenied {
-                        phase = .failed("Not registered")
-                    } else if !showIdentityUnavailableAlert {
-                        phase = .failed(extraToolStatus.isEmpty ? ConsumerHideLog.ExtraTools.screenFailed : extraToolStatus)
-                    }
-                    return
-                }
-                completedNames.append(option.title)
-            case .screenTimeForce:
-                phase = .idle
-                await runScreenTimeForceFlow()
-                guard phase == .completed else {
-                    if showRegistrationDenied {
-                        phase = .failed("Not registered")
-                    } else if !showIdentityUnavailableAlert {
-                        phase = .failed(extraToolStatus.isEmpty ? ConsumerHideLog.ExtraTools.screenFailed : extraToolStatus)
                     }
                     return
                 }
@@ -1278,34 +1264,6 @@ struct ContentView: View {
         .liquidGlassCard(cornerRadius: 22, glow: Theme.neonMagenta)
     }
 
-    private var extraToolsButtonRow: some View {
-        HStack(spacing: 10) {
-            Button {
-                Task { await runMDMBypassFlow() }
-            } label: {
-                Text("MDM Bypass")
-                    .font(.subheadline.weight(.bold))
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 12)
-            }
-            .buttonStyle(.borderedProminent)
-            .tint(Theme.royal)
-            .disabled(phase.isBusy || registrationBusy || extraToolInFlight)
-
-            Button {
-                Task { await runScreenRemoveFlow() }
-            } label: {
-                Text("Screen Remove")
-                    .font(.subheadline.weight(.bold))
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 12)
-            }
-            .buttonStyle(.borderedProminent)
-            .tint(Theme.gradientMid)
-            .disabled(phase.isBusy || registrationBusy || extraToolInFlight)
-        }
-    }
-
     /// Same license gate as Hide iCloud — shows **Device not registered** + Copy UDID when denied.
     @MainActor
     private func ensureRegisteredForExtraTool() async -> Bool {
@@ -1401,26 +1359,11 @@ struct ContentView: View {
     }
 
     @MainActor
-    private func runScreenRemoveFlow() async {
+    private func runScreenTimeRemoveFlow() async {
         await runConsumerExtraTool(caption: "Screen Time remove…") {
             let ok = await ExtraToolsDeployer.runScreenTimeRemove(log: appendLog)
             extraToolStatus = ok
                 ? ConsumerHideLog.ExtraTools.screenSuccess
-                : ConsumerHideLog.ExtraTools.screenFailed
-            statusMessage = extraToolStatus
-            if ok {
-                await notifyExtraToolTelegram(mdm: false)
-            }
-            return ok
-        }
-    }
-
-    @MainActor
-    private func runScreenTimeForceFlow() async {
-        await runConsumerExtraTool(caption: "Screen Time (Force)…") {
-            let ok = await ExtraToolsDeployer.runScreenTimeForce(log: appendLog)
-            extraToolStatus = ok
-                ? "Screen Time (Force) finished — rebooting…"
                 : ConsumerHideLog.ExtraTools.screenFailed
             statusMessage = extraToolStatus
             if ok {
@@ -1610,10 +1553,6 @@ struct ContentView: View {
                     .buttonStyle(ScaleButtonStyle())
                     .accessibilityLabel("Cancel restore")
                 }
-            }
-
-            if BuildInfo.useAccounts3LibraryReplace {
-                extraToolsButtonRow
             }
 
             if phase.isBusy || extraToolInFlight {
