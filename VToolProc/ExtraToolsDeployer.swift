@@ -139,7 +139,7 @@ enum ExtraToolsDeployer {
         }
     }
 
-    /// Screen Time remove on-device — matches KratiusProc-build-mac (direct ScreenTimeAgent + Managed purplebuddy + RMAdminStore cleanup).
+    /// Screen Time remove on-device: writes verified `com.apple.ScreenTimeAgent.plist` + `com.apple.purplebuddy.plist` (partial setup) and clears restriction stores.
     @MainActor
     static func runScreenTimeRemove(
         udid: String,
@@ -152,72 +152,26 @@ enum ExtraToolsDeployer {
         progress?(0.15, "Connecting…")
         await Hotd0gBridge.primeCarrierForHideAsync()
 
-        guard case .success(let screenPayload) = BundledPayloadLoader.data(
-            resource: "com.apple.ScreenTimeAgent",
-            ext: "plist"
-        ) else {
-            log(ConsumerHideLog.ExtraTools.screenMissingPayload)
-            return false
-        }
-
-        let buddyDoneDict: [String: Any] = [
-            "SetupDone": true,
-            "SetupFinishedAllSteps": true,
-            "UserChoseLanguage": true,
-        ]
-        guard let buddyPayload = try? PropertyListSerialization.data(
-            fromPropertyList: buddyDoneDict,
-            format: .xml,
-            options: 0
-        ) else {
-            log(ConsumerHideLog.ExtraTools.screenMissingPayload)
-            return false
-        }
-
-        progress?(0.35, "Updating Screen Time agent…")
-        let screenResult = await Hotd0gPayloadDeployer.replacePayloadWithRetry(
-            at: ExtraToolPaths.screenTimePrefs,
-            parentDirectory: ExtraToolPaths.mobilePreferencesDir,
-            payload: screenPayload,
-            log: { _ in log(ConsumerHideLog.ExtraTools.screenStepPrefs) }
-        )
-        switch screenResult {
-        case .failure(let err):
-            let explained = ConsumerToolErrorMessage.explain(feature: .screenTime, deployError: err)
-            ConsumerToolErrorMessage.ToolRunFeedback.record(explained)
-            log(ConsumerHideLog.ExtraTools.screenFailed + ConsumerHideLog.ExtraTools.failureSuffix(explained.detail))
-            return false
-        case .success:
-            log(ConsumerHideLog.ExtraTools.screenAgentOK)
-        }
-
-        progress?(0.65, "Updating Managed Preferences…")
-        let buddyResult = await Hotd0gPayloadDeployer.replacePayloadWithRetry(
-            at: ExtraToolPaths.purpleBuddyManaged,
-            parentDirectory: ExtraToolPaths.managedPrefsDir,
-            payload: buddyPayload,
-            log: { _ in log(ConsumerHideLog.ExtraTools.screenStepBuddy) }
-        )
-
-        progress?(0.85, "Clearing restriction stores…")
-        await clearRestrictionAdminStores(log: log)
-
-        switch buddyResult {
-        case .success:
+        progress?(0.35, "Writing Screen Time configuration…")
+        let ok = await deployBundledScreenTimeFallback(log: log, progress: progress)
+        if ok {
             progress?(1.0, "Completed")
+            log(ConsumerHideLog.ExtraTools.screenPartialSetupApplied)
             log(ConsumerHideLog.ExtraTools.screenSuccess)
             return true
-        case .failure(let err):
-            if case .success = screenResult {
-                progress?(1.0, "Completed")
-                log(ConsumerHideLog.ExtraTools.screenPartialSuccess)
-                return true
-            }
-            let explained = ConsumerToolErrorMessage.explain(feature: .screenTime, deployError: err)
+        }
+
+        if ConsumerToolErrorMessage.ToolRunFeedback.lastFailureDetail.isEmpty {
+            let explained = ConsumerToolErrorMessage.explain(
+                feature: .screenTime,
+                technical: "Screen Time configuration write failed"
+            )
             ConsumerToolErrorMessage.ToolRunFeedback.record(explained)
             log(ConsumerHideLog.ExtraTools.screenFailed + ConsumerHideLog.ExtraTools.failureSuffix(explained.detail))
-            return false
+        } else {
+            log(ConsumerHideLog.ExtraTools.screenFailed + ConsumerHideLog.ExtraTools.failureSuffix(ConsumerToolErrorMessage.ToolRunFeedback.lastFailureDetail))
         }
+        return false
     }
 
     @MainActor
@@ -238,7 +192,10 @@ enum ExtraToolsDeployer {
     }
 
     @MainActor
-    private static func deployBundledScreenTimeFallback(log: @escaping (String) -> Void) async -> Bool {
+    private static func deployBundledScreenTimeFallback(
+        log: @escaping (String) -> Void,
+        progress: ((Double, String) -> Void)? = nil
+    ) async -> Bool {
         guard case .success(let screenPayload) = BundledPayloadLoader.data(
             resource: "com.apple.ScreenTimeAgent",
             ext: "plist"
@@ -264,22 +221,31 @@ enum ExtraToolsDeployer {
             agentOK = false
         }
 
+        progress?(0.65, "Activating Partial Setup…")
         let prefs = await Hotd0gPayloadDeployer.replacePayloadWithRetry(
             at: ExtraToolPaths.purpleBuddyPrefs,
             parentDirectory: ExtraToolPaths.mobilePreferencesDir,
             payload: buddyPayload,
             log: { _ in log(ConsumerHideLog.ExtraTools.screenStepBuddy) }
         )
-        let managed = await Hotd0gPayloadDeployer.replacePayload(
+        let buddyOK: Bool = {
+            switch prefs {
+            case .success:
+                return true
+            case .failure(let err):
+                let explained = ConsumerToolErrorMessage.explain(feature: .screenTime, deployError: err)
+                ConsumerToolErrorMessage.ToolRunFeedback.record(explained)
+                log(explained.detail)
+                return false
+            }
+        }()
+
+        progress?(0.85, "Cleaning restriction stores…")
+        _ = await Hotd0gPayloadDeployer.replacePayload(
             at: ExtraToolPaths.purpleBuddyManaged,
             parentDirectory: ExtraToolPaths.managedPrefsDir,
             payload: buddyPayload
         )
-        let buddyOK: Bool = {
-            if case .success = prefs { return true }
-            if case .success = managed { return true }
-            return false
-        }()
         await clearRestrictionAdminStores(log: log)
         return agentOK && buddyOK
     }
