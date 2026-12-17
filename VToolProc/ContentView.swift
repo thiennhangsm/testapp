@@ -330,7 +330,6 @@ struct ContentView: View {
             showQR: $showRegistrationQR,
             hotDiagLine: registrationHotDiagLine,
             worDiagLine: registrationWorDiagLine,
-            allowsDismiss: false,
             onCopy: {
                 if let id = bestKnownUdidForClipboard() {
                     UIPasteboard.general.string = id
@@ -349,7 +348,8 @@ struct ContentView: View {
                         registrationGatePassed = true
                     }
                 }
-            }
+            },
+            allowsDismiss: false
         )
     }
 

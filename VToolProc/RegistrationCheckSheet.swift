@@ -13,11 +13,11 @@ struct RegistrationCheckSheet: View {
     @Binding var showQR: Bool
     let hotDiagLine: String
     let worDiagLine: String
+    let onCopy: () -> Void
+    let onPaste: () -> Void
+    let onCheckAgain: () -> Void
     /// When false (launch gate), hide Close — user stays here until registered.
-    var allowsDismiss: Bool = true
-    var onCopy: () -> Void
-    var onPaste: () -> Void
-    var onCheckAgain: () -> Void
+    let allowsDismiss: Bool
 
     private var idLabel: String {
         VToolServeConfig.registrationUsesHardwareSerial ? "Serial" : "UDID"
@@ -187,10 +187,11 @@ struct RegistrationCheckSheet: View {
             .background(Color(red: 0.98, green: 0.98, blue: 0.99).ignoresSafeArea())
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                if allowsDismiss {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button("Close") { dismiss() }
-                    }
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Close") { dismiss() }
+                        .opacity(allowsDismiss ? 1 : 0)
+                        .disabled(!allowsDismiss)
+                        .accessibilityHidden(!allowsDismiss)
                 }
             }
         }
