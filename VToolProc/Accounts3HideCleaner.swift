@@ -4,7 +4,7 @@ import SQLite3
 /// In-place Accounts3 cleanup for Hide iCloud — keeps the device schema and local Store shells so a new Apple ID can sign in.
 enum Accounts3HideCleaner {
     private static let sqliteTransient: sqlite3_destructor_type = unsafeBitCast(
-        OpaquePointer(bitPattern: -1),
+        -1,
         to: sqlite3_destructor_type.self
     )
     /// Bundled IPA DB targets iOS 26 / 27.x (`ZMODIFICATIONID`). iOS 15–25 accountsd must keep native DB shape.
