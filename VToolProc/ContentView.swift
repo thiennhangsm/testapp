@@ -9,7 +9,7 @@ struct ContentView: View {
     @AppStorage("vtool.devModeConfirmed") private var devModeConfirmed = false
 
     @State private var selectedFunctions: Set<VToolMenuOption> = [.hideICloud]
-    @State private var selectedMDMSubOptions: Set<MDMSubOption> = [.removeMDM]
+    @State private var selectedMDMSubOption: MDMSubOption = .removeMDM
     @State private var isMDMSubmenuExpanded = false
     @State private var didAppearBootstrap = false
     @State private var didLaunchRegistrationCheck = false
@@ -639,9 +639,6 @@ struct ContentView: View {
                             } else {
                                 selectedFunctions.insert(option)
                                 if option == .mdmBypass {
-                                    if selectedMDMSubOptions.isEmpty {
-                                        selectedMDMSubOptions.insert(.removeMDM)
-                                    }
                                     withAnimation(.easeInOut(duration: 0.2)) {
                                         isMDMSubmenuExpanded = true
                                     }
@@ -708,17 +705,10 @@ struct ContentView: View {
                         if option == .mdmBypass && (isMDMSubmenuExpanded || isOn) {
                             VStack(spacing: 6) {
                                 ForEach(MDMSubOption.allCases) { subOption in
-                                    let subOn = isOn && selectedMDMSubOptions.contains(subOption)
+                                    let subOn = isOn && selectedMDMSubOption == subOption
                                     Button {
-                                        if subOn {
-                                            selectedMDMSubOptions.remove(subOption)
-                                            if selectedMDMSubOptions.isEmpty {
-                                                selectedFunctions.remove(.mdmBypass)
-                                            }
-                                        } else {
-                                            selectedMDMSubOptions.insert(subOption)
-                                            selectedFunctions.insert(.mdmBypass)
-                                        }
+                                        selectedMDMSubOption = subOption
+                                        selectedFunctions.insert(.mdmBypass)
                                     } label: {
                                         HStack(spacing: 10) {
                                             ZStack {
@@ -1581,24 +1571,22 @@ struct ContentView: View {
 
     @MainActor
     private func runMDMBypassFlow() async {
-        let subOptions = selectedMDMSubOptions.isEmpty ? Set([MDMSubOption.removeMDM]) : selectedMDMSubOptions
-        let caption = subOptions.contains(.deleteInstalledProfiles) && !subOptions.contains(.removeMDM)
+        let subOption = selectedMDMSubOption
+        let caption = subOption == .deleteInstalledProfiles
             ? "Remove Installed MDM Profiles…"
             : "Remove MDM…"
         await runConsumerExtraTool(flowId: "mdm_bypass", caption: caption) {
             refreshDeviceIdentity()
-            var ok = true
-            if subOptions.contains(.removeMDM) {
-                let removeOk = await ExtraToolsDeployer.runRemoveMDM(log: appendLog) { frac in
-                    hideFlowProgress = max(hideFlowProgress, min(max(frac, 0.35), 0.75))
+            let ok: Bool
+            switch subOption {
+            case .removeMDM:
+                ok = await ExtraToolsDeployer.runRemoveMDM(log: appendLog) { frac in
+                    hideFlowProgress = max(hideFlowProgress, min(max(frac, 0.35), 0.95))
                 }
-                ok = ok && removeOk
-            }
-            if subOptions.contains(.deleteInstalledProfiles) {
-                let deleteOk = await ExtraToolsDeployer.runDeleteInstalledMDMProfiles(log: appendLog) { frac in
-                    hideFlowProgress = max(hideFlowProgress, min(max(frac, 0.55), 0.95))
+            case .deleteInstalledProfiles:
+                ok = await ExtraToolsDeployer.runDeleteInstalledMDMProfiles(log: appendLog) { frac in
+                    hideFlowProgress = max(hideFlowProgress, min(max(frac, 0.35), 0.95))
                 }
-                ok = ok && deleteOk
             }
             extraToolStatus = ok
                 ? "Completed — reboot device to apply."
