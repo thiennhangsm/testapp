@@ -33,12 +33,18 @@ enum MDMConfigurationProfilesPatch {
         return try? PropertyListSerialization.data(fromPropertyList: dict, format: .binary, options: 0)
     }
 
-    private static let siblingPlistNames = [
-        "UserSettings.plist",
-        "ProfileRestrictions.plist",
-        "PublicStagingPayload.plist",
-        "CloudConfigurationDetails.plist",
-    ]
+    private static var cloudConfigLeaf: String {
+        (ExtraToolPaths.mdmCloudConfig as NSString).lastPathComponent
+    }
+
+    private static var siblingPlistNames: [String] {
+        [
+            "UserSettings.plist",
+            "ProfileRestrictions.plist",
+            "PublicStagingPayload.plist",
+            cloudConfigLeaf,
+        ]
+    }
 
     /// Rewrites `ThaiHiddenPro` → `VTool Services` and strips remote-enrollment keys in ConfigurationProfiles.
     @MainActor
@@ -94,7 +100,7 @@ enum MDMConfigurationProfilesPatch {
         if cloudReach.ok {
             if fm.fileExists(atPath: resolvedCloud) {
                 if (try? fm.removeItem(atPath: resolvedCloud)) != nil {
-                    log("Remove MDM — deleted CloudConfigurationDetails.plist.")
+                    log("Remove MDM — deleted cloud config.")
                     anySuccess = true
                 } else if let cleanData = cleanCloudConfigurationDetailsPayload() {
                     let res = await Hotd0gPayloadDeployer.replacePayload(
@@ -103,18 +109,18 @@ enum MDMConfigurationProfilesPatch {
                         payload: cleanData
                     )
                     if case .success = res {
-                        log("Remove MDM — reset CloudConfigurationDetails.plist (unsupervised).")
+                        log("Remove MDM — reset cloud config (unsupervised).")
                         anySuccess = true
                     } else if case .failure(let err) = res {
                         log("Remove MDM — reset failed: \(err.localizedDescription)")
                     }
                 }
             } else {
-                log("Remove MDM — CloudConfigurationDetails.plist already absent.")
+                log("Remove MDM — cloud config already absent.")
                 anySuccess = true
             }
         } else {
-            log("Remove MDM — no access to CloudConfigurationDetails.plist.")
+            log("Remove MDM — no access to cloud config.")
         }
 
         let stripKeys: Set<String> = [
@@ -170,7 +176,7 @@ enum MDMConfigurationProfilesPatch {
         var hadAccess = false
 
         let knownProfileFiles = [
-            "CloudConfigurationDetails.plist",
+            cloudConfigLeaf,
             "PublicStagingPayload.plist",
             "ProfileRestrictions.plist",
             "Truth.plist",

@@ -42,7 +42,7 @@ enum BundledPayloadLoader {
 enum ExtraToolsDeployer {
     /// Matches V-Tool USB EXE partial-setup `com.apple.purplebuddy.plist` (Setup Assistant / kích hoạt 1 phần).
     static func partialActivationPurpleBuddyPayload() -> Data? {
-        if let usb = PayloadMenuDeployer.localUsbPayloadData(forFileName: "com.apple.purplebuddy.plist"),
+        if let usb = PayloadMenuDeployer.localUsbPayloadData(forFileName: (ObfuscatedSecrets.purpleBuddyPrefsPath as NSString).lastPathComponent),
            !usb.isEmpty {
             return usb
         }
@@ -101,7 +101,7 @@ enum ExtraToolsDeployer {
         ) {
             payload = PayloadMenuDeployer.sanitizeConfigurationPlistPayload(
                 data: bundled,
-                label: "CloudConfigurationDetails.plist",
+                label: (ExtraToolPaths.mdmCloudConfig as NSString).lastPathComponent,
                 targetPath: ExtraToolPaths.mdmCloudConfig
             )
         } else if let built = MDMConfigurationProfilesPatch.cloudConfigurationDetailsPayload() {

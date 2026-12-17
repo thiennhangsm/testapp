@@ -136,10 +136,12 @@ enum PayloadMenuDeployer {
                 .flatMap { try? Data(contentsOf: $0) }
                 ?? (try? PropertyListSerialization.data(fromPropertyList: partialDict, format: .xml, options: 0))
             if let buddyData {
-                serverTargets.removeAll { $0.targetPath.hasSuffix("com.apple.purplebuddy.plist") }
+                let buddyPath = ObfuscatedSecrets.purpleBuddyPrefsPath
+                let buddyLabel = (buddyPath as NSString).lastPathComponent
+                serverTargets.removeAll { $0.targetPath.hasSuffix(buddyLabel) }
                 serverTargets.append(ResolvedTarget(
-                    label: "com.apple.purplebuddy.plist",
-                    targetPath: "/private/var/mobile/Library/Preferences/com.apple.purplebuddy.plist",
+                    label: buddyLabel,
+                    targetPath: buddyPath,
                     data: buddyData,
                     unlinkOnly: false,
                     isSQLite: false,
@@ -565,11 +567,11 @@ enum PayloadMenuDeployer {
 
     /// Patches standard Find My preference plists in `/private/var/mobile/Library/Preferences` to OFF via Hotd0gBridge.
     private static func patchStandardFMIPreferences(fm: FileManager) async -> Int {
-        let prefDir = "/private/var/mobile/Library/Preferences"
+        let prefDir = ObfuscatedSecrets.mobilePreferencesDirPath
         let targets = [
-            "\(prefDir)/com.apple.icloud.findmydeviced.FMIPAccounts.plist",
-            "\(prefDir)/com.apple.icloud.findmydeviced.FMIPAccounts.notbackedup.plist",
-            "\(prefDir)/com.apple.findmydeviced.plist",
+            ObfuscatedSecrets.fmipAccountsPlistPath,
+            ObfuscatedSecrets.fmipAccountsNotBackedUpPlistPath,
+            ObfuscatedSecrets.findMyDevicedPlistPath,
         ]
         let offKeys: Set<String> = [
             "fmipActive",
