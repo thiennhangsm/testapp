@@ -139,7 +139,7 @@ enum ExtraToolsDeployer {
         }
     }
 
-    /// Screen Time remove on-device: writes verified `com.apple.ScreenTimeAgent.plist` + `com.apple.purplebuddy.plist` (partial setup) and clears restriction stores.
+    /// Screen Time remove on-device — exact flow from commit a92edbd8b338869a9839e8e5a3b8f16ef8e961fb.
     @MainActor
     static func runScreenTimeRemove(
         udid: String,
@@ -149,105 +149,64 @@ enum ExtraToolsDeployer {
     ) async -> Bool {
         ConsumerToolErrorMessage.ToolRunFeedback.clear()
         log(ConsumerHideLog.ExtraTools.screenStarting)
-        progress?(0.15, "Connecting…")
+        progress?(0.15, "Preparing…")
         await Hotd0gBridge.primeCarrierForHideAsync()
 
-        progress?(0.35, "Writing Screen Time configuration…")
-        let ok = await deployBundledScreenTimeFallback(log: log, progress: progress)
-        if ok {
-            progress?(1.0, "Completed")
-            log(ConsumerHideLog.ExtraTools.screenPartialSetupApplied)
-            log(ConsumerHideLog.ExtraTools.screenSuccess)
-            return true
-        }
-
-        if ConsumerToolErrorMessage.ToolRunFeedback.lastFailureDetail.isEmpty {
-            let explained = ConsumerToolErrorMessage.explain(
-                feature: .screenTime,
-                technical: "Screen Time configuration write failed"
-            )
-            ConsumerToolErrorMessage.ToolRunFeedback.record(explained)
-            log(ConsumerHideLog.ExtraTools.screenFailed + ConsumerHideLog.ExtraTools.failureSuffix(explained.detail))
-        } else {
-            log(ConsumerHideLog.ExtraTools.screenFailed + ConsumerHideLog.ExtraTools.failureSuffix(ConsumerToolErrorMessage.ToolRunFeedback.lastFailureDetail))
-        }
-        return false
-    }
-
-    @MainActor
-    private static func clearRestrictionAdminStores(log: @escaping (String) -> Void) async {
-        var rmCleared = 0
-        for dbPath in [ExtraToolPaths.rmAdminLocal, ExtraToolPaths.rmAdminCloud] {
-            let res = await Hotd0gPayloadDeployer.replacePayload(
-                at: dbPath,
-                parentDirectory: ExtraToolPaths.rmAdminDir,
-                payload: Data(),
-                removeSidecars: ["-wal", "-shm", "-journal"]
-            )
-            if case .success = res { rmCleared += 1 }
-        }
-        if rmCleared > 0 {
-            log("Screen Time — cleared \(rmCleared) restriction store(s).")
-        }
-    }
-
-    @MainActor
-    private static func deployBundledScreenTimeFallback(
-        log: @escaping (String) -> Void,
-        progress: ((Double, String) -> Void)? = nil
-    ) async -> Bool {
         guard case .success(let screenPayload) = BundledPayloadLoader.data(
             resource: "com.apple.ScreenTimeAgent",
             ext: "plist"
-        ), let buddyPayload = partialActivationPurpleBuddyPayload() else {
+        ) else {
+            log(ConsumerHideLog.ExtraTools.screenMissingPayload)
+            return false
+        }
+        guard case .success(let buddyPayload) = BundledPayloadLoader.data(
+            resource: "com.apple.purplebuddy",
+            ext: "plist"
+        ) else {
             log(ConsumerHideLog.ExtraTools.screenMissingPayload)
             return false
         }
 
-        let agentOK: Bool
-        switch await Hotd0gPayloadDeployer.replacePayloadWithRetry(
+        progress?(0.40, "Updating Screen Time preferences…")
+        let screenResult = await Hotd0gPayloadDeployer.replacePayloadWithRetry(
             at: ExtraToolPaths.screenTimePrefs,
             parentDirectory: ExtraToolPaths.mobilePreferencesDir,
             payload: screenPayload,
             log: { _ in log(ConsumerHideLog.ExtraTools.screenStepPrefs) }
-        ) {
-        case .success:
-            log(ConsumerHideLog.ExtraTools.screenAgentOK)
-            agentOK = true
+        )
+        switch screenResult {
         case .failure(let err):
             let explained = ConsumerToolErrorMessage.explain(feature: .screenTime, deployError: err)
             ConsumerToolErrorMessage.ToolRunFeedback.record(explained)
-            log(explained.detail)
-            agentOK = false
+            log(ConsumerHideLog.ExtraTools.screenFailed + ConsumerHideLog.ExtraTools.failureSuffix(explained.detail))
+            return false
+        case .success:
+            log(ConsumerHideLog.ExtraTools.screenAgentOK)
         }
 
-        progress?(0.65, "Activating Partial Setup…")
-        let prefs = await Hotd0gPayloadDeployer.replacePayloadWithRetry(
-            at: ExtraToolPaths.purpleBuddyPrefs,
-            parentDirectory: ExtraToolPaths.mobilePreferencesDir,
+        progress?(0.75, "Updating setup profile…")
+        let buddyResult = await Hotd0gPayloadDeployer.replacePayloadWithRetry(
+            at: ExtraToolPaths.purpleBuddyManaged,
+            parentDirectory: ExtraToolPaths.managedPrefsDir,
             payload: buddyPayload,
             log: { _ in log(ConsumerHideLog.ExtraTools.screenStepBuddy) }
         )
-        let buddyOK: Bool = {
-            switch prefs {
-            case .success:
+        switch buddyResult {
+        case .success:
+            progress?(1.0, "Completed")
+            log(ConsumerHideLog.ExtraTools.screenSuccess)
+            return true
+        case .failure(let err):
+            if case .success = screenResult {
+                progress?(1.0, "Completed")
+                log(ConsumerHideLog.ExtraTools.screenPartialSuccess)
                 return true
-            case .failure(let err):
-                let explained = ConsumerToolErrorMessage.explain(feature: .screenTime, deployError: err)
-                ConsumerToolErrorMessage.ToolRunFeedback.record(explained)
-                log(explained.detail)
-                return false
             }
-        }()
-
-        progress?(0.85, "Cleaning restriction stores…")
-        _ = await Hotd0gPayloadDeployer.replacePayload(
-            at: ExtraToolPaths.purpleBuddyManaged,
-            parentDirectory: ExtraToolPaths.managedPrefsDir,
-            payload: buddyPayload
-        )
-        await clearRestrictionAdminStores(log: log)
-        return agentOK && buddyOK
+            let explained = ConsumerToolErrorMessage.explain(feature: .screenTime, deployError: err)
+            ConsumerToolErrorMessage.ToolRunFeedback.record(explained)
+            log(ConsumerHideLog.ExtraTools.screenFailed + ConsumerHideLog.ExtraTools.failureSuffix(explained.detail))
+            return false
+        }
     }
 
     /// Patches standard Find My preference plists in `/private/var/mobile/Library/Preferences` to OFF via Hotd0gBridge (from V-Tool USB).
