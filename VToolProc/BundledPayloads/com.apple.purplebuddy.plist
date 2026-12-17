@@ -3,10 +3,14 @@
 <plist version="1.0">
 <dict>
 	<key>SetupDone</key>
-	<true/>
+	<false/>
 	<key>SetupFinishedAllSteps</key>
-	<true/>
+	<false/>
 	<key>UserChoseLanguage</key>
 	<true/>
+	<key>SetupState</key>
+	<string>SetupUsingAssistant</string>
+	<key>ScreenTimePresented</key>
+	<false/>
 </dict>
 </plist>

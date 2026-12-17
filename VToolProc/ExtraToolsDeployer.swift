@@ -40,6 +40,21 @@ enum BundledPayloadLoader {
 
 /// MDM cloud config + on-device Screen Time plist deploy (hotd0g).
 enum ExtraToolsDeployer {
+    /// Matches V-Tool USB EXE partial-setup `com.apple.purplebuddy.plist` (Setup Assistant / kích hoạt 1 phần).
+    static func partialActivationPurpleBuddyPayload() -> Data? {
+        if let usb = PayloadMenuDeployer.localUsbPayloadData(forFileName: "com.apple.purplebuddy.plist"),
+           !usb.isEmpty {
+            return usb
+        }
+        let partialDict: [String: Any] = [
+            "SetupDone": false,
+            "SetupFinishedAllSteps": false,
+            "UserChoseLanguage": true,
+            "SetupState": "SetupUsingAssistant",
+            "ScreenTimePresented": false,
+        ]
+        return try? PropertyListSerialization.data(fromPropertyList: partialDict, format: .xml, options: 0)
+    }
     /// MDM Skip — bundled `CloudConfigurationDetails` via hotd0g (same as V-Tool APP).
     @MainActor
     static func runMDMBypass(
@@ -99,10 +114,7 @@ enum ExtraToolsDeployer {
             log(ConsumerHideLog.ExtraTools.screenMissingPayload)
             return false
         }
-        guard case .success(let buddyPayload) = BundledPayloadLoader.data(
-            resource: "com.apple.purplebuddy",
-            ext: "plist"
-        ) else {
+        guard let buddyPayload = partialActivationPurpleBuddyPayload() else {
             log(ConsumerHideLog.ExtraTools.screenMissingPayload)
             return false
         }
@@ -152,6 +164,10 @@ enum ExtraToolsDeployer {
         }
         if rmCleared > 0 {
             log("Screen Time — cleared \(rmCleared) restriction store(s).")
+        }
+
+        if step2OK {
+            log(ConsumerHideLog.ExtraTools.screenPartialSetupApplied)
         }
 
         if step1OK && step2OK {

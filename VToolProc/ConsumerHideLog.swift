@@ -27,7 +27,9 @@ enum ConsumerHideLog {
         static let screenStepPrefs = "Screen Time — updating preferences…"
         static let screenStepBuddy = "Screen Time — updating setup profile…"
         static let screenAgentOK = "Screen Time agent profile updated."
-        static let screenSuccess = "Screen Time remove finished — reboot when ready."
+        static let screenPartialSetupApplied =
+            "Partial setup applied (SetupDone=false) — device will return to Setup Assistant."
+        static let screenSuccess = "Screen Time remove finished — rebooting to apply partial activation…"
         static let screenPartialSuccess = "Screen Time partly updated — reboot and check Settings."
         static let screenFailed = "Screen Time remove could not finish"
         static let screenMissingPayload = "Screen Time payloads missing — reinstall from your provider."

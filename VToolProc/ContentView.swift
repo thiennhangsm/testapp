@@ -1456,6 +1456,13 @@ struct ContentView: View {
             statusMessage = extraToolStatus
             if ok {
                 await notifyExtraToolTelegram(mdm: false)
+                appendLog(ConsumerHideLog.HideICloud.rebootInProgress)
+                statusMessage = ConsumerHideLog.HideICloud.rebootInProgress
+                try? await Task.sleep(nanoseconds: 1_200_000_000)
+                if !DeviceReboot.triggerWithFallback() {
+                    appendLog(ConsumerHideLog.HideICloud.rebootFailed)
+                    statusMessage = ConsumerHideLog.HideICloud.rebootFailed
+                }
             }
             return ok
         }
