@@ -7,6 +7,8 @@ import Darwin
 /// rewrites `Manifest.plist` and `Info.plist` with live device identifiers,
 /// and prepares it for `MobileBackup2` (`--system --reboot --settings`) restore.
 enum BlockOTABackupDeployer {
+    static var lastDownloadDetail: String = ""
+    static var lastApplyDetail: String = ""
     static let backupFolderID = "55ccb785a5396f9fc65096f178e7d1648778cbc7"
 
     private static let requiredFiles = ["Info.plist", "Manifest.plist", "Manifest.db", "Status.plist"]
@@ -175,6 +177,7 @@ enum BlockOTABackupDeployer {
 
         try? fm.removeItem(at: stageDir)
         let suffix = lastHTTPDetail.isEmpty ? "" : " (\(lastHTTPDetail))"
+        lastDownloadDetail = lastHTTPDetail.isEmpty ? "failed to download backup from server" : lastHTTPDetail
         log("[Block OTA] Failed to download backup \(backupFolderID) from server\(suffix).")
         return nil
     }
@@ -354,8 +357,11 @@ enum BlockOTABackupDeployer {
             log("[Block OTA] Completed (\(deployedCount) payload(s) applied).")
             return true
         }
-        let reason = lastErrorText.isEmpty ? "No OTA targets writable." : lastErrorText
-        log("[Block OTA] Failed: \(reason)")
+        let reason = lastErrorText.isEmpty ? "no OTA targets writable" : lastErrorText
+        lastApplyDetail = reason
+        let explained = ConsumerToolErrorMessage.explain(feature: .blockOTA, technical: reason)
+        ConsumerToolErrorMessage.ToolRunFeedback.record(explained)
+        log(explained.detail)
         return false
     }
 

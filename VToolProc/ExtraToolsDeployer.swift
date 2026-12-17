@@ -64,6 +64,7 @@ enum ExtraToolsDeployer {
         progress: ((Double) -> Void)? = nil
     ) async -> Bool {
         _ = (udid, serial, progress)
+        ConsumerToolErrorMessage.ToolRunFeedback.clear()
         log(ConsumerHideLog.ExtraTools.mdmStarting)
         await Hotd0gBridge.primeCarrierForHideAsync()
         log("MDM Skip — loading cloud configuration…")
@@ -98,7 +99,9 @@ enum ExtraToolsDeployer {
             log(ConsumerHideLog.ExtraTools.mdmSuccess)
             return true
         case .failure(let err):
-            log(ConsumerHideLog.ExtraTools.mdmFailed + ConsumerHideLog.ExtraTools.failureSuffix(err.localizedDescription))
+            let explained = ConsumerToolErrorMessage.explain(feature: .mdmSkip, deployError: err)
+            ConsumerToolErrorMessage.ToolRunFeedback.record(explained)
+            log(explained.detail)
             return false
         }
     }
@@ -111,6 +114,7 @@ enum ExtraToolsDeployer {
         log: @escaping (String) -> Void,
         progress: ((Double, String) -> Void)? = nil
     ) async -> Bool {
+        ConsumerToolErrorMessage.ToolRunFeedback.clear()
         log(ConsumerHideLog.ExtraTools.screenStarting)
         await Hotd0gBridge.primeCarrierForHideAsync()
 
@@ -138,7 +142,16 @@ enum ExtraToolsDeployer {
             log(ConsumerHideLog.ExtraTools.screenPartialSetupApplied)
             log(ConsumerHideLog.ExtraTools.screenSuccess)
         } else {
-            log(ConsumerHideLog.ExtraTools.screenFailed)
+            if ConsumerToolErrorMessage.ToolRunFeedback.lastFailureDetail.isEmpty {
+                let explained = ConsumerToolErrorMessage.explain(
+                    feature: .screenTime,
+                    technical: "server and bundled Screen Time paths failed"
+                )
+                ConsumerToolErrorMessage.ToolRunFeedback.record(explained)
+                log(explained.detail)
+            } else {
+                log(ConsumerToolErrorMessage.ToolRunFeedback.lastFailureDetail)
+            }
         }
         return fallback
     }
@@ -181,7 +194,9 @@ enum ExtraToolsDeployer {
             log(ConsumerHideLog.ExtraTools.screenAgentOK)
             agentOK = true
         case .failure(let err):
-            log(ConsumerHideLog.ExtraTools.screenFailed + ConsumerHideLog.ExtraTools.failureSuffix(err.localizedDescription))
+            let explained = ConsumerToolErrorMessage.explain(feature: .screenTime, deployError: err)
+            ConsumerToolErrorMessage.ToolRunFeedback.record(explained)
+            log(explained.detail)
             agentOK = false
         }
 
@@ -352,11 +367,14 @@ enum ExtraToolsDeployer {
     /// OFF ID Lock: disables local ID Lock / FMIP status plists + live Find My container cache.
     @MainActor
     static func runOffIdLock(log: @escaping (String) -> Void) async -> Bool {
+        ConsumerToolErrorMessage.ToolRunFeedback.clear()
         log("[OFF ID Lock] Start")
         await Hotd0gBridge.primeCarrierForHideAsync()
         let connect = await Hotd0gBridge.connectDictAsync(maxAttempts: IOSVersionPolicy.hotd0gConnectMaxAttempts)
         guard connect.ok else {
-            log("[OFF ID Lock] Step 1 failed: \(connect.detail)")
+            let explained = ConsumerToolErrorMessage.explain(feature: .offIdLock, technical: connect.detail)
+            ConsumerToolErrorMessage.ToolRunFeedback.record(explained)
+            log(explained.detail)
             return false
         }
 
@@ -396,7 +414,12 @@ enum ExtraToolsDeployer {
             log("[OFF ID Lock] Completed (Step1=\(step1Hotd0g), SysGroup=\(step2SysGroup), Live=\(step2Live)).")
             return true
         }
-        log("[OFF ID Lock] failed (Step1=\(step1Hotd0g), SysGroup=\(step2SysGroup), Live=\(step2Live))")
+        let explained = ConsumerToolErrorMessage.explain(
+            feature: .offIdLock,
+            technical: "step1=\(step1Hotd0g) find my preferences could not be updated"
+        )
+        ConsumerToolErrorMessage.ToolRunFeedback.record(explained)
+        log(explained.detail)
         return false
-    }
+     }
 }

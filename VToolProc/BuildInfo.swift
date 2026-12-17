@@ -9,7 +9,7 @@ enum BuildInfo {
     static let uiTaglineTracking: CGFloat = 5
     static let bonjourPairingName = "V-Tool"
     static let windowsDesktopTool = "V-Tool"
-    static let clientBuildStamp = "2026-12-17-vtool-ios15-27-device-run-log-1.6.12"
+    static let clientBuildStamp = "2026-12-17-vtool-user-error-messages-1.6.13"
 
     /// File/trace crash UI — off for customer IPAs.
     static let showInternalDiagnostics = false

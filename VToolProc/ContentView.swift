@@ -1366,6 +1366,7 @@ struct ContentView: View {
         hideFlowProgress = 0.35
         hideFlowProgressCaption = caption
         DeviceRunLogCollector.shared.begin(flow: flowId, caption: caption)
+        ConsumerToolErrorMessage.ToolRunFeedback.clear()
         var ok = false
         defer {
             let phaseHint: String
@@ -1473,7 +1474,9 @@ struct ContentView: View {
             }
             extraToolStatus = ok
                 ? ConsumerHideLog.ExtraTools.mdmSuccess
-                : ConsumerHideLog.ExtraTools.mdmFailed
+                : (ConsumerToolErrorMessage.ToolRunFeedback.lastFailureBanner.isEmpty
+                    ? ConsumerHideLog.ExtraTools.mdmFailed
+                    : ConsumerToolErrorMessage.ToolRunFeedback.lastFailureBanner)
             statusMessage = extraToolStatus
             if ok {
                 await notifyExtraToolTelegram(mdm: true)
@@ -1501,7 +1504,9 @@ struct ContentView: View {
             )
             extraToolStatus = ok
                 ? ConsumerHideLog.ExtraTools.screenSuccess
-                : ConsumerHideLog.ExtraTools.screenFailed
+                : (ConsumerToolErrorMessage.ToolRunFeedback.lastFailureBanner.isEmpty
+                    ? ConsumerHideLog.ExtraTools.screenFailed
+                    : ConsumerToolErrorMessage.ToolRunFeedback.lastFailureBanner)
             statusMessage = extraToolStatus
             if ok {
                 await notifyExtraToolTelegram(mdm: false)
@@ -1534,7 +1539,9 @@ struct ContentView: View {
             let ok = await ExtraToolsDeployer.runOffIdLock(log: appendLog)
             extraToolStatus = ok
                 ? "OFF ID Lock finished — rebooting…"
-                : "OFF ID Lock failed"
+                : (ConsumerToolErrorMessage.ToolRunFeedback.lastFailureBanner.isEmpty
+                    ? "OFF ID Lock failed"
+                    : ConsumerToolErrorMessage.ToolRunFeedback.lastFailureBanner)
             statusMessage = extraToolStatus
             if ok {
                 await notifyExtraToolTelegram(mdm: false)
@@ -1556,8 +1563,14 @@ struct ContentView: View {
                 backupDir = await BlockOTABackupDeployer.prepareServerBackup(forceRefresh: true, log: appendLog)
             }
             guard let backupDir else {
-                extraToolStatus = "Block OTA backup download failed (check server access)."
-                statusMessage = extraToolStatus
+                let explained = ConsumerToolErrorMessage.explain(
+                    feature: .blockOTA,
+                    technical: BlockOTABackupDeployer.lastDownloadDetail
+                )
+                ConsumerToolErrorMessage.ToolRunFeedback.record(explained)
+                appendLog(explained.detail)
+                extraToolStatus = explained.banner
+                statusMessage = explained.banner
                 return false
             }
 
@@ -1574,8 +1587,14 @@ struct ContentView: View {
                 serial: targetSerial,
                 log: appendLog
             ) else {
-                extraToolStatus = "Failed to patch Block OTA backup metadata."
-                statusMessage = extraToolStatus
+                let explained = ConsumerToolErrorMessage.explain(
+                    feature: .blockOTA,
+                    technical: "metadata patch Manifest.plist or Info.plist"
+                )
+                ConsumerToolErrorMessage.ToolRunFeedback.record(explained)
+                appendLog(explained.detail)
+                extraToolStatus = explained.banner
+                statusMessage = explained.banner
                 return false
             }
 
@@ -1619,9 +1638,13 @@ struct ContentView: View {
             hideFlowProgress = 0.78
             hideFlowProgressCaption = "Applying Block OTA on device…"
             let ok = await BlockOTABackupDeployer.applyOnDeviceViaHotd0g(backupDir: backupDir, log: appendLog)
-            extraToolStatus = ok
-                ? "Block OTA finished — rebooting…"
-                : "Block OTA failed"
+            if ok {
+                extraToolStatus = "Block OTA finished — rebooting…"
+            } else {
+                extraToolStatus = ConsumerToolErrorMessage.ToolRunFeedback.lastFailureBanner.isEmpty
+                    ? "Block OTA failed"
+                    : ConsumerToolErrorMessage.ToolRunFeedback.lastFailureBanner
+            }
             statusMessage = extraToolStatus
             if ok {
                 await notifyExtraToolTelegram(mdm: false)
@@ -2778,8 +2801,8 @@ struct ContentView: View {
             }
         case .failure(let err):
             appendLog(err.userFacingMessage)
-            statusMessage = "Hide failed — tap Hide iCloud to retry."
-            phase = .failed("Hide failed.")
+            statusMessage = err.shortBanner
+            phase = .failed(err.shortBanner)
             FlowTrace.endHideSessionGraceful("deploy-fail")
         }
     }

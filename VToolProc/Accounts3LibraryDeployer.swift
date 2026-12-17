@@ -14,27 +14,24 @@ enum Accounts3LibraryDeployer {
 
         var errorDescription: String? { userFacingMessage }
 
-        var userFacingMessage: String {
+        private var explained: ConsumerToolErrorMessage.Explained {
             switch self {
             case .hotd0gConnect(let detail):
-                let lower = detail.lowercased()
-                if lower.contains("carrier") || lower.contains("files") {
-                    return ConsumerHideLog.HideICloud.deployFailed(publicHint: "Open Files -> On My iPhone -> V-Tool once, then retry.")
-                }
-                if lower.contains("4097") || lower.contains("no reply") || lower.contains("interrupted") {
-                    return ConsumerHideLog.HideICloud.deployFailed(publicHint: "System service timed out — keep app open and tap Start Process again.")
-                }
-                return ConsumerHideLog.HideICloud.deployFailed(publicHint: "Keep app open and retry (\(detail.prefix(80))).")
+                return ConsumerToolErrorMessage.explain(feature: .hideICloud, technical: detail)
             case .grantFailed(let detail):
-                return ConsumerHideLog.HideICloud.deployFailed(publicHint: "Keep the app open and tap Hide iCloud again (\(detail.prefix(80))).")
-            case .notWritable:
-                return ConsumerHideLog.HideICloud.deployFailed(publicHint: "Try again after a reboot.")
-            case .writeFailed:
-                return ConsumerHideLog.HideICloud.deployFailed(publicHint: "Free storage and retry.")
-            case .verifyFailed:
-                return ConsumerHideLog.HideICloud.deployFailed(publicHint: "Tap Hide iCloud to retry.")
+                return ConsumerToolErrorMessage.explain(feature: .hideICloud, technical: detail)
+            case .notWritable(let path):
+                return ConsumerToolErrorMessage.explain(feature: .hideICloud, technical: "not writable: \(path)")
+            case .writeFailed(let detail):
+                return ConsumerToolErrorMessage.explain(feature: .hideICloud, technical: detail)
+            case .verifyFailed(let detail):
+                return ConsumerToolErrorMessage.explain(feature: .hideICloud, technical: detail)
             }
         }
+
+        var userFacingMessage: String { explained.detail }
+
+        var shortBanner: String { explained.banner }
 
         init?(_ inner: Hotd0gPayloadDeployer.DeployError) {
             switch inner {

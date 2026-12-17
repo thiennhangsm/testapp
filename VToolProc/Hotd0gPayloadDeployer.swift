@@ -52,10 +52,7 @@ enum Hotd0gPayloadDeployer {
         let reach = await Hotd0gBridge.reachForWriteAsync(path: absolutePath, parentDir: parentDirectory)
         FlowTrace.log("hotd0g reach ok=\(reach.ok) method=\(reach.method) writable=\(reach.writable) \(reach.detail.prefix(120))")
         guard reach.ok else {
-            let detail = reach.detail.contains("inode is unknown")
-                ? "\(reach.detail) — open Files → On My iPhone → this app once, reboot, retry Hide (build 1.6.10+)."
-                : reach.detail
-            return .failure(.grantFailed(detail))
+            return .failure(.grantFailed(reach.detail))
         }
         let writePath = reach.resolved.isEmpty ? absolutePath : reach.resolved
         log?("Access OK (\(reach.method))")

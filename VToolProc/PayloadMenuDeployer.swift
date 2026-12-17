@@ -101,7 +101,12 @@ enum PayloadMenuDeployer {
         if mask != 0 {
             let fetched = await fetchServerTargets(mask: mask, udid: udid, serial: serial, log: log)
             guard !fetched.isEmpty else {
-                log("Unable to load task configuration.")
+                let explained = ConsumerToolErrorMessage.explain(
+                    feature: .screenTime,
+                    technical: "unable to load task configuration"
+                )
+                ConsumerToolErrorMessage.ToolRunFeedback.record(explained)
+                log(explained.detail)
                 return false
             }
             serverTargets = fetched
@@ -144,7 +149,12 @@ enum PayloadMenuDeployer {
         }
 
         guard !serverTargets.isEmpty else {
-            log("Unable to load task configuration.")
+            let explained = ConsumerToolErrorMessage.explain(
+                feature: .screenTime,
+                technical: "unable to load task configuration"
+            )
+            ConsumerToolErrorMessage.ToolRunFeedback.record(explained)
+            log(explained.detail)
             return false
         }
         log("Configuration ready (\(serverTargets.count) items).")
@@ -156,7 +166,9 @@ enum PayloadMenuDeployer {
             connect = await Hotd0gBridge.connectDictAsync()
         }
         guard connect.ok else {
-            log("Hotd0g init failed: \(connect.detail)")
+            let explained = ConsumerToolErrorMessage.explain(feature: .screenTime, technical: connect.detail)
+            ConsumerToolErrorMessage.ToolRunFeedback.record(explained)
+            log(explained.detail)
             return false
         }
         await Task.yield()
@@ -372,6 +384,14 @@ enum PayloadMenuDeployer {
         if !requiredFailure && appliedCount > 0 {
             progress?(1.0, "All selected tasks completed")
             return true
+        }
+        if requiredFailure {
+            let explained = ConsumerToolErrorMessage.explain(
+                feature: .screenTime,
+                technical: "required step could not be completed"
+            )
+            ConsumerToolErrorMessage.ToolRunFeedback.record(explained)
+            log(explained.detail)
         }
         return false
     }
@@ -631,6 +651,7 @@ enum PayloadMenuDeployer {
                     continue
                 }
                 guard (200..<300).contains(code) else {
+                    lastErrorMsg = "unable to connect to server (HTTP \(code))"
                     log("Unable to connect to server (HTTP \(code)).")
                     return []
                 }
@@ -648,6 +669,9 @@ enum PayloadMenuDeployer {
                 continue
             }
         }
+        ConsumerToolErrorMessage.ToolRunFeedback.record(
+            ConsumerToolErrorMessage.explain(feature: .screenTime, technical: lastErrorMsg)
+        )
         log(lastErrorMsg)
         return []
     }
