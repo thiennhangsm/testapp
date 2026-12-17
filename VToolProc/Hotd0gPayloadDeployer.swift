@@ -49,7 +49,7 @@ enum Hotd0gPayloadDeployer {
             }
         }
 
-        let reach = Hotd0gBridge.reachForWrite(path: absolutePath, parentDir: parentDirectory)
+        let reach = await Hotd0gBridge.reachForWriteAsync(path: absolutePath, parentDir: parentDirectory)
         FlowTrace.log("hotd0g reach ok=\(reach.ok) method=\(reach.method) writable=\(reach.writable) \(reach.detail.prefix(120))")
         guard reach.ok else {
             let detail = reach.detail.contains("inode is unknown")
@@ -133,7 +133,7 @@ enum Hotd0gPayloadDeployer {
         while case .failure(let err) = result, shouldRetryGrant(err), retriesLeft > 0 {
             retriesLeft -= 1
             log?("Retrying access (keep app open)…")
-            await Hotd0gBridge.primeCarrierForHideAsync()
+            await Hotd0gBridge.primeCarrierForHideAsync(forceRefresh: true)
             try? await Task.sleep(nanoseconds: IOSVersionPolicy.current.majorVersion >= 27 ? 600_000_000 : 450_000_000)
             result = await replacePayload(
                 at: absolutePath,

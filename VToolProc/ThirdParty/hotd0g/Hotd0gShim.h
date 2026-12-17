@@ -51,5 +51,7 @@ NSDictionary *hd_kr_safe_fid_grant(NSString *path);
 NSDictionary *hd_kr_safe_photos_grant(NSString *path);
 /// CloudDocs / Mobile Documents carrier — required before fid= / Photos traversal.
 NSDictionary *hd_kr_ensure_fp_carrier(void);
+/// Force re-probe carrier sources (retry path only — expensive on iOS 27.3).
+NSDictionary *hd_kr_refresh_fp_carrier(void);
 
 #endif /* Hotd0gShim_h */

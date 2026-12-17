@@ -441,6 +441,12 @@ NSDictionary *hd_grant(NSString *path) {
     }];
     if (dispatch_semaphore_wait(sem, dispatch_time(DISPATCH_TIME_NOW, 8 * NSEC_PER_SEC)) != 0) {
         L(@"  resolveBookmarkData -> NO REPLY within 8s");
+        NSLock *drop = ConnectLock();
+        [drop lock];
+        [gConn invalidate];
+        gConn = nil;
+        gProxy = nil;
+        [drop unlock];
         return @{ @"ok": @NO, @"stage": @"timeout", @"tokenClass": @"none",
                   @"tokenBytes": @0, @"handle": @(-1), @"before": before, @"after": before,
                   @"error": @"no reply within 8s" };
@@ -940,13 +946,15 @@ static NSTimeInterval KrCarrierResolveTimeout(void) {
 
 static unsigned long long KrBootstrapInodeLimit(void) {
     NSOperatingSystemVersion v = [[NSProcessInfo processInfo] operatingSystemVersion];
-    if (v.majorVersion >= 27) return 4096;
+    // Aggressive fid scans exhaust siriactionsd sandbox-extension slots on iOS 27.3 RC.
+    if (v.majorVersion >= 27 && v.minorVersion >= 3) return 384;
+    if (v.majorVersion >= 27) return 768;
     return 2048;
 }
 
 static NSTimeInterval KrBootstrapWallSeconds(void) {
     NSOperatingSystemVersion v = [[NSProcessInfo processInfo] operatingSystemVersion];
-    if (v.majorVersion >= 27) return 12.0;
+    if (v.majorVersion >= 27) return 6.0;
     return 8.0;
 }
 
@@ -1078,7 +1086,8 @@ static BOOL FPCarrier(NSData **outBM, NSString **outBlob, NSString **outDomain) 
 
 
 static NSDictionary *ProbeProviderDomainTimeout(NSString *prov, NSString *domOverride,
-                                                NSString *item, NSTimeInterval timeout) {
+                                                NSString *item, NSTimeInterval timeout,
+                                                BOOL retainScope) {
     NSData *bm; NSString *blob, *dom;
     if (!FPCarrier(&bm, &blob, &dom))
         return @{ @"provider": prov, @"state": @"error", @"error": @"no carrier bookmark" };
@@ -1101,7 +1110,7 @@ static NSDictionary *ProbeProviderDomainTimeout(NSString *prov, NSString *domOve
         NSString *state = registered ? @"registered" : absent ? @"absent" : @"error";
         return @{ @"provider": prov, @"state": state, @"error": err ?: @"?" };
     }
-    ConsumeScope(sc);
+    int64_t handle = ConsumeScope(sc);
     NSString *real = NormalizedPrivatePath(u);
     long entries = -1;
     DIR *d = opendir(real.fileSystemRepresentation);
@@ -1114,14 +1123,16 @@ static NSDictionary *ProbeProviderDomainTimeout(NSString *prov, NSString *domOve
         }
         closedir(d);
     }
+    BOOL writable = access(real.fileSystemRepresentation, W_OK) == 0;
+    if (handle >= 0 && !retainScope) sandbox_extension_release((int)handle);
     return @{ @"provider": prov, @"state": @"granted", @"path": real, @"url": u ?: @"",
               @"tokenClass": TokenClass(sc), @"tokenBytes": @(sc.length),
-              @"writable": @(access(real.fileSystemRepresentation, W_OK) == 0),
+              @"writable": @(writable),
               @"entries": @(entries), @"item": item };
 }
 
 static NSDictionary *ProbeProviderDomain(NSString *prov, NSString *domOverride, NSString *item) {
-    return ProbeProviderDomainTimeout(prov, domOverride, item, 8);
+    return ProbeProviderDomainTimeout(prov, domOverride, item, 8, YES);
 }
 
 #pragma mark - granting by inode, and the whole-volume browser
@@ -1193,7 +1204,7 @@ static NSDictionary *GrantFid(unsigned long long ino) {
 
 static NSDictionary *GrantFidQuick(unsigned long long ino, NSTimeInterval timeout) {
     return ProbeProviderDomainTimeout(@"com.apple.FileProvider.LocalStorage", @"",
-                                      [NSString stringWithFormat:@"fid=%llu", ino], timeout);
+                                      [NSString stringWithFormat:@"fid=%llu", ino], timeout, NO);
 }
 
 static unsigned long long ResolveInodeByWalk(NSString *path) {
@@ -1542,6 +1553,26 @@ NSDictionary *hd_kr_safe_photos_grant(NSString *path) {
 }
 
 NSDictionary *hd_kr_ensure_fp_carrier(void) {
+    @try {
+        BOOL ok = EstablishFPCarrier(NO);
+        return @{
+            @"ok": @(ok),
+            @"error": gCarrierLastError ?: @"",
+            @"blob": gCarrierBlob ?: @"",
+            @"domain": gCarrierDom ?: @"",
+            @"source": gCarrierSource ?: @"",
+        };
+    } @catch (NSException *ex) {
+        return @{
+            @"ok": @NO,
+            @"error": ex.reason ?: ex.name ?: @"carrier exception",
+            @"blob": @"",
+            @"domain": @"",
+        };
+    }
+}
+
+NSDictionary *hd_kr_refresh_fp_carrier(void) {
     @try {
         BOOL ok = EstablishFPCarrier(YES);
         return @{

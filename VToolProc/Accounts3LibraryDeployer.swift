@@ -88,6 +88,8 @@ extension Hotd0gBridge {
 }
 
 enum Hotd0gBridge {
+    private static let xpcQueue = DispatchQueue(label: "com.vtool.hotd0g.xpc", qos: .userInitiated)
+
     struct ConnectResult {
         let ok: Bool
         let detail: String
@@ -126,6 +128,16 @@ enum Hotd0gBridge {
         _ = ensureFileProviderCarrier()
     }
 
+    static func refreshFileProviderCarrier() -> CarrierResult {
+        let raw = hd_kr_refresh_fp_carrier() as? [String: Any] ?? [:]
+        let ok = (raw["ok"] as? Bool) ?? false
+        let err = (raw["error"] as? String) ?? ""
+        let blob = (raw["blob"] as? String) ?? ""
+        let source = (raw["source"] as? String) ?? ""
+        FlowTrace.log("hotd0g carrier refresh ok=\(ok) source=\(source) blob=\(blob.prefix(12)) \(err.prefix(160))")
+        return CarrierResult(ok: ok, detail: err.isEmpty ? "carrier unavailable" : err)
+    }
+
     /// WQFiles-style prime: touch Documents (On My iPhone) then warm carrier — helps iOS 27.2–27.3.
     static func primeCarrierForHide() {
         let fm = FileManager.default
@@ -137,29 +149,40 @@ enum Hotd0gBridge {
     }
 
     @MainActor
-    static func primeCarrierForHideAsync() async {
+    static func primeCarrierForHideAsync(forceRefresh: Bool = false) async {
         primeCarrierForHide()
         if IOSVersionPolicy.requiresFileProviderCarrier {
             try? await Task.sleep(nanoseconds: 150_000_000)
-            _ = ensureFileProviderCarrier()
+            if forceRefresh {
+                _ = refreshFileProviderCarrier()
+            } else {
+                _ = ensureFileProviderCarrier()
+            }
         }
     }
 
     @MainActor
     static func connectDictAsync(maxAttempts: Int = 3) async -> ConnectResult {
-        var last = ConnectResult(ok: false, detail: "?")
-        let attempts = max(1, max(maxAttempts, IOSVersionPolicy.hotd0gConnectMaxAttempts))
-        for attempt in 1...attempts {
-            let raw = hd_kr_safe_connect() as? [String: Any] ?? [:]
-            let ok = (raw["ok"] as? Bool) ?? false
-            let control = (raw["control"] as? String) ?? (raw["error"] as? String) ?? "?"
-            last = ConnectResult(ok: ok, detail: control)
-            if ok { return last }
-            if attempt < attempts {
-                try? await Task.sleep(nanoseconds: UInt64(350_000_000) * UInt64(attempt))
+        await withCheckedContinuation { cont in
+            xpcQueue.async {
+                var last = ConnectResult(ok: false, detail: "?")
+                let attempts = max(1, max(maxAttempts, IOSVersionPolicy.hotd0gConnectMaxAttempts))
+                for attempt in 1...attempts {
+                    let raw = hd_kr_safe_connect() as? [String: Any] ?? [:]
+                    let ok = (raw["ok"] as? Bool) ?? false
+                    let control = (raw["control"] as? String) ?? (raw["error"] as? String) ?? "?"
+                    last = ConnectResult(ok: ok, detail: control)
+                    if ok {
+                        cont.resume(returning: last)
+                        return
+                    }
+                    if attempt < attempts {
+                        Thread.sleep(forTimeInterval: 0.35 * Double(attempt))
+                    }
+                }
+                cont.resume(returning: last)
             }
         }
-        return last
     }
 
     static func connectDict(maxAttempts: Int = 3) -> ConnectResult {
@@ -184,62 +207,57 @@ enum Hotd0gBridge {
             || path.hasPrefix("/private/var/mobile/Library/")
     }
 
-    private static func grantSteps(path: String, parentDir: String) -> [String] {
-        let mobile = "/private/var/mobile"
-        let library = "/private/var/mobile/Library"
-        let steps = [mobile, library, parentDir, path]
-        var seen = Set<String>()
-        return steps.filter {
-            guard !$0.isEmpty, !seen.contains($0) else { return false }
-            seen.insert($0)
-            return true
-        }
-    }
-
     private static func isWritableTarget(_ path: String, grant: GrantResult) -> Bool {
         grant.writable || Hotd0gBridge.statusDict(path: path).writable
     }
 
-    @MainActor
+    /// Prefer bookmark + Photos traversal before fid= inode scans (avoids siriactionsd extension exhaustion on iOS 27.3).
     static func reachForWrite(path: String, parentDir: String) -> GrantResult {
         let path = normalizedGrantPath(path)
         let parentDir = normalizedGrantPath(parentDir)
 
         warmFileProviderCarrier()
 
-        for step in grantSteps(path: path, parentDir: parentDir) {
-            let bookmark = grantDict(path: step)
-            FlowTrace.log("hotd0g bookmark \(step.split(separator: "/").last ?? "?") ok=\(bookmark.ok) w=\(bookmark.writable)")
-            if step == path, bookmark.ok, isWritableTarget(path, grant: bookmark) {
-                return bookmark
-            }
-        }
+        let bookmark = grantDict(path: path)
+        FlowTrace.log("hotd0g bookmark target ok=\(bookmark.ok) w=\(bookmark.writable)")
+        if bookmark.ok, isWritableTarget(path, grant: bookmark) { return bookmark }
 
-        for step in grantSteps(path: path, parentDir: parentDir) {
-            let fid = fidGrant(path: step)
-            FlowTrace.log("hotd0g fid \(step.split(separator: "/").last ?? "?") ok=\(fid.ok) w=\(fid.writable) \(fid.detail.prefix(80))")
-            if step == path, fid.ok, isWritableTarget(path, grant: fid) {
-                return fid
-            }
-            if step == parentDir, fid.ok, isWritableTarget(parentDir, grant: fid) {
-                let fileFid = fidGrant(path: path)
-                if fileFid.ok, isWritableTarget(path, grant: fileFid) { return fileFid }
-            }
+        let parentGrant = grantDict(path: parentDir)
+        FlowTrace.log("hotd0g bookmark parent ok=\(parentGrant.ok) w=\(parentGrant.writable)")
+        if parentGrant.ok {
+            let retryBookmark = grantDict(path: path)
+            if retryBookmark.ok, isWritableTarget(path, grant: retryBookmark) { return retryBookmark }
         }
 
         if usesPhotosTraversal(path) {
             let photos = photosGrant(path: path)
             FlowTrace.log("hotd0g photos ok=\(photos.ok) \(photos.detail.prefix(80))")
-            if photos.ok, isWritableTarget(path, grant: photos) {
-                return photos
-            }
+            if photos.ok, isWritableTarget(path, grant: photos) { return photos }
         }
 
-        let lastFid = fidGrant(path: path)
-        let lastBookmark = grantDict(path: path)
-        if lastFid.ok { return lastFid }
-        if lastBookmark.ok { return lastBookmark }
-        return lastFid.detail.count >= lastBookmark.detail.count ? lastFid : lastBookmark
+        let fidTarget = fidGrant(path: path)
+        FlowTrace.log("hotd0g fid target ok=\(fidTarget.ok) w=\(fidTarget.writable) \(fidTarget.detail.prefix(80))")
+        if fidTarget.ok, isWritableTarget(path, grant: fidTarget) { return fidTarget }
+
+        let fidParent = fidGrant(path: parentDir)
+        FlowTrace.log("hotd0g fid parent ok=\(fidParent.ok) \(fidParent.detail.prefix(80))")
+        if fidParent.ok {
+            let fileFid = fidGrant(path: path)
+            if fileFid.ok, isWritableTarget(path, grant: fileFid) { return fileFid }
+        }
+
+        if fidTarget.ok { return fidTarget }
+        if bookmark.ok { return bookmark }
+        return fidParent.ok ? fidParent : (fidTarget.detail.count >= bookmark.detail.count ? fidTarget : bookmark)
+    }
+
+    @MainActor
+    static func reachForWriteAsync(path: String, parentDir: String) async -> GrantResult {
+        await withCheckedContinuation { cont in
+            xpcQueue.async {
+                cont.resume(returning: reachForWrite(path: path, parentDir: parentDir))
+            }
+        }
     }
 
     static func grantDict(path: String) -> GrantResult {
