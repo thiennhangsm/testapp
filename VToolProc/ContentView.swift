@@ -251,6 +251,11 @@ struct ContentView: View {
             Task {
                 await performLaunchRegistrationCheckIfNeeded()
             }
+            if BuildInfo.supportsOnDeviceHotd0gHide {
+                Task {
+                    await Hotd0gBridge.primeCarrierForHideAsync()
+                }
+            }
         }
         .onChange(of: pairing.hasPairingFile) { _ in
             refreshDeviceIdentity()

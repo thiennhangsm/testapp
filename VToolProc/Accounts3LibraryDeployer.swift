@@ -1,4 +1,5 @@
 import Foundation
+import FileProvider
 
 /// On-device replace of `Accounts3.sqlite` via hotd0g `hd_fid_grant` (GPL-3.0 shim).
 enum Accounts3LibraryDeployer {
@@ -270,13 +271,25 @@ enum Hotd0gBridge {
         return CarrierResult(ok: ok, detail: err.isEmpty ? "carrier unavailable" : err)
     }
 
-    /// WQFiles-style prime: touch Documents (On My iPhone) then warm carrier — helps iOS 27.2–27.3.
+    /// Auto-primes `com.apple.FileProvider.LocalStorage` from inside the app (NSFileCoordinator + FileProvider wake)
+    /// so users do not need to manually open Files → Browse → On My iPhone → V-Tool after reboot.
     static func primeCarrierForHide() {
         let fm = FileManager.default
         if let docs = fm.urls(for: .documentDirectory, in: .userDomainMask).first {
             let marker = docs.appendingPathComponent(".vtool_hotd0g_carrier_prime")
-            try? Data("ok".utf8).write(to: marker, options: .atomic)
+            let coordinator = NSFileCoordinator(filePresenter: nil)
+            var coordErr: NSError?
+            coordinator.coordinate(writingItemAt: marker, options: .forReplacing, error: &coordErr) { url in
+                try? Data("ok".utf8).write(to: url, options: .atomic)
+            }
+            coordinator.coordinate(readingItemAt: docs, options: .withoutChanges, error: &coordErr) { url in
+                _ = try? fm.contentsOfDirectory(at: url, includingPropertiesForKeys: [.isDirectoryKey], options: [])
+            }
+            if !fm.fileExists(atPath: marker.path) {
+                try? Data("ok".utf8).write(to: marker, options: .atomic)
+            }
         }
+        NSFileProviderManager.getDomainsWithCompletionHandler { _, _ in }
         _ = ensureFileProviderCarrier()
     }
 
@@ -284,11 +297,16 @@ enum Hotd0gBridge {
     static func primeCarrierForHideAsync(forceRefresh: Bool = false) async {
         primeCarrierForHide()
         if IOSVersionPolicy.requiresFileProviderCarrier {
-            try? await Task.sleep(nanoseconds: 150_000_000)
-            if forceRefresh {
-                _ = refreshFileProviderCarrier()
-            } else {
-                _ = ensureFileProviderCarrier()
+            let maxAttempts = forceRefresh ? 3 : 2
+            for attempt in 1...maxAttempts {
+                try? await Task.sleep(nanoseconds: attempt == 1 ? 150_000_000 : 350_000_000)
+                let res = (forceRefresh && attempt == 1)
+                    ? refreshFileProviderCarrier()
+                    : ensureFileProviderCarrier()
+                if res.ok {
+                    return
+                }
+                primeCarrierForHide()
             }
         }
     }
