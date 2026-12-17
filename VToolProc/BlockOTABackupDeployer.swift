@@ -58,11 +58,11 @@ enum BlockOTABackupDeployer {
         guard !fileIDs.isEmpty else { return false }
         for fid in fileIDs where fid.count >= 2 {
             let nested = dir.appendingPathComponent(String(fid.prefix(2))).appendingPathComponent(fid)
-            if fm.fileExists(atPath: nested.path), (try? nested.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0) ?? 0 > 0 {
+            if fm.fileExists(atPath: nested.path) {
                 continue
             }
             let flat = dir.appendingPathComponent(fid)
-            if fm.fileExists(atPath: flat.path), (try? flat.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0) ?? 0 > 0 {
+            if fm.fileExists(atPath: flat.path) {
                 continue
             }
             return false
@@ -338,8 +338,14 @@ enum BlockOTABackupDeployer {
         log: @escaping (String) -> Void
     ) -> URL? {
         guard hasCompleteLocalBackup(at: stageDir) else {
-            log("[Block OTA] Downloaded backup incomplete (missing Manifest.db/Info.plist/Manifest.plist/Status.plist).")
-            try? FileManager.default.removeItem(at: stageDir)
+            let fm = FileManager.default
+            let missingMeta = requiredFiles.filter { !fm.fileExists(atPath: stageDir.appendingPathComponent($0).path) }
+            if missingMeta.isEmpty {
+                log("[Block OTA] Downloaded backup incomplete (missing payload blob(s) from Manifest.db).")
+            } else {
+                log("[Block OTA] Downloaded backup incomplete (missing \(missingMeta.joined(separator: ", "))).")
+            }
+            try? fm.removeItem(at: stageDir)
             return nil
         }
         let fm = FileManager.default

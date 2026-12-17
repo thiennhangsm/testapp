@@ -20,6 +20,10 @@ enum VToolRegistrationCache {
         guard VToolServeConfig.cacheAuthorizedUDID else { return }
         UserDefaults.standard.set(deviceId, forKey: defaultsKey)
     }
+
+    static func clearAuthorization() {
+        UserDefaults.standard.removeObject(forKey: defaultsKey)
+    }
 }
 
 enum VToolServeAPI {

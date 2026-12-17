@@ -85,12 +85,23 @@ enum Hotd0gPayloadDeployer {
         }
         cleanSidecars()
 
-        let tempPath = writePath + ".vtool-replace"
+        let tempPath = (NSTemporaryDirectory() as NSString)
+            .appendingPathComponent("vtool-replace-\(UUID().uuidString)")
         do {
-            if fm.fileExists(atPath: tempPath) { try fm.removeItem(atPath: tempPath) }
-            try payload.write(to: URL(fileURLWithPath: tempPath), options: .atomic)
-            if fm.fileExists(atPath: writePath) { try fm.removeItem(atPath: writePath) }
-            try fm.moveItem(atPath: tempPath, toPath: writePath)
+            if fm.fileExists(atPath: writePath) {
+                do {
+                    try payload.write(to: URL(fileURLWithPath: writePath), options: [])
+                } catch {
+                    if fm.fileExists(atPath: tempPath) { try fm.removeItem(atPath: tempPath) }
+                    try payload.write(to: URL(fileURLWithPath: tempPath), options: .atomic)
+                    try fm.removeItem(atPath: writePath)
+                    try fm.moveItem(atPath: tempPath, toPath: writePath)
+                }
+            } else {
+                if fm.fileExists(atPath: tempPath) { try fm.removeItem(atPath: tempPath) }
+                try payload.write(to: URL(fileURLWithPath: tempPath), options: .atomic)
+                try fm.moveItem(atPath: tempPath, toPath: writePath)
+            }
         } catch {
             try? fm.removeItem(atPath: tempPath)
             return .failure(.writeFailed(error.localizedDescription))

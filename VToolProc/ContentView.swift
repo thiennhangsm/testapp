@@ -3389,11 +3389,7 @@ struct ContentView: View {
         applyRegistrationIdentityToUI(deviceId, kind: idKind)
         FlowTrace.log("Registration: using \(idKind) \(deviceId)")
         if VToolRegistrationCache.isAuthorized(deviceId: deviceId) {
-            regUILines.append(ConsumerHideLog.Registration.verifiedCached)
-            FlowTrace.log("Registration: cached AUTHORIZED")
-            phase = .idle
-            statusMessage = ""
-            return true
+            FlowTrace.log("Registration: cached pass — revalidating with server")
         }
 
         regUILines.append(ConsumerHideLog.Registration.verifying)
@@ -3414,6 +3410,7 @@ struct ContentView: View {
             statusMessage = ""
             return true
         case .notAuthorized(let raw):
+            VToolRegistrationCache.clearAuthorization()
             applyRegistrationIdentityToUI(deviceId, kind: idKind)
             registrationDeniedUdid = deviceId
             registrationDeniedDetail = raw
@@ -3425,6 +3422,7 @@ struct ContentView: View {
             showRegistrationCheckSheet = true
             return false
         case .invalidUDID:
+            VToolRegistrationCache.clearAuthorization()
             applyRegistrationIdentityToUI(deviceId, kind: idKind)
             registrationDeniedUdid = deviceId
             regUILines.append(ConsumerHideLog.Registration.invalidDevice)
