@@ -362,7 +362,7 @@ enum Accounts3HideCleaner {
                 let len = sqlite3_column_bytes(stmt, 1)
                 if let ptr = sqlite3_column_blob(stmt, 1), len > 0 {
                     let blob = Data(bytes: ptr, count: Int(len))
-                    if blob.contains(Data("com.apple.Dataclass.Calendars".utf8)) {
+                    if blob.range(of: Data("com.apple.Dataclass.Calendars".utf8)) != nil {
                         return sqlite3_column_int64(stmt, 0)
                     }
                 }
