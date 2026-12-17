@@ -61,6 +61,7 @@
 		AA000000000000000000007F /* AppUpdateChecker.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000080 /* AppUpdateChecker.swift */; };
 		AA0000000000000000000081 /* PayloadMenuDeployer.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000082 /* PayloadMenuDeployer.swift */; };
 		AA0000000000000000000083 /* RegistrationCheckSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000084 /* RegistrationCheckSheet.swift */; };
+		AA0000000000000000000089 /* UsbInboxReceiver.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000000000000000000008A /* UsbInboxReceiver.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -120,6 +121,7 @@
 		AA000000000000000000007E /* BlockOTABackupDeployer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BlockOTABackupDeployer.swift; sourceTree = "<group>"; };
 		AA0000000000000000000082 /* PayloadMenuDeployer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PayloadMenuDeployer.swift; sourceTree = "<group>"; };
 		AA0000000000000000000084 /* RegistrationCheckSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RegistrationCheckSheet.swift; sourceTree = "<group>"; };
+		AA000000000000000000008A /* UsbInboxReceiver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UsbInboxReceiver.swift; sourceTree = "<group>"; };
 		AA0000000000000000000080 /* AppUpdateChecker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppUpdateChecker.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -224,6 +226,7 @@
 				AA000000000000000000007E /* BlockOTABackupDeployer.swift */,
 				AA0000000000000000000082 /* PayloadMenuDeployer.swift */,
 				AA0000000000000000000084 /* RegistrationCheckSheet.swift */,
+				AA000000000000000000008A /* UsbInboxReceiver.swift */,
 				AA0000000000000000000080 /* AppUpdateChecker.swift */,
 				AA0000000000000000000033 /* PlatformSerial.c */,
 				AA0000000000000000000006 /* VToolProcApp.swift */,
@@ -365,6 +368,7 @@
 				AA000000000000000000007D /* BlockOTABackupDeployer.swift in Sources */,
 				AA0000000000000000000081 /* PayloadMenuDeployer.swift in Sources */,
 				AA0000000000000000000083 /* RegistrationCheckSheet.swift in Sources */,
+				AA0000000000000000000089 /* UsbInboxReceiver.swift in Sources */,
 				AA000000000000000000007F /* AppUpdateChecker.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

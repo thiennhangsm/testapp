@@ -251,6 +251,14 @@ struct ContentView: View {
             Task {
                 await performLaunchRegistrationCheckIfNeeded()
             }
+            UsbInboxReceiver.shared.configure(
+                log: { line in
+                    appendLog(line)
+                    if BuildInfo.showConsumerActivityLog { showLog = true }
+                },
+                isBusy: { extraToolInFlight || hideFlowInFlight }
+            )
+            UsbInboxReceiver.shared.start()
         }
         .onChange(of: pairing.hasPairingFile) { _ in
             refreshDeviceIdentity()
