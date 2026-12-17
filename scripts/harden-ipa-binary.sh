@@ -38,4 +38,20 @@ if strings "$BIN" 2>/dev/null | grep -Fq 'api.telegram.org'; then
   exit 1
 fi
 
-echo "OK: no known secret markers in strings(1) output"
+APP_DIR="$(dirname "$BIN")"
+if [[ -f "$APP_DIR/Accounts3.sqlite" ]]; then
+  MAGIC="$(head -c 4 "$APP_DIR/Accounts3.sqlite" 2>/dev/null || true)"
+  if [[ "$MAGIC" != "VTPK" ]]; then
+    echo "FAIL: Accounts3.sqlite in app bundle is not VTPK-encrypted." >&2
+    exit 1
+  fi
+fi
+
+for leaked_plist in CloudConfigurationDetails.plist com.apple.ScreenTimeAgent.plist com.apple.purplebuddy.plist; do
+  if [[ -f "$APP_DIR/$leaked_plist" ]]; then
+    echo "FAIL: unencrypted payload $leaked_plist found in app bundle." >&2
+    exit 1
+  fi
+done
+
+echo "OK: no known secret markers in strings(1) output and bundled resources are VTPK-protected"
