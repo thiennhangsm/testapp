@@ -69,6 +69,7 @@ enum IosServerNotify {
         }
         let lockUdid = await Task.detached(priority: .utility) {
             _ = MinimuxerBridge.probeLockdownSession()
+            try? await Task.sleep(nanoseconds: 350_000_000)
             return MinimuxerBridge.deviceUdidFromLockdown
         }.value
         if let lockUdid, DeviceUDID.looksLikeProvisioningUdid(lockUdid) {

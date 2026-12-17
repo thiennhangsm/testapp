@@ -174,7 +174,7 @@ function hide_status_first_nonempty(array $body, string ...$keys): string
 function hide_status_normalize_notify_identity(array $body): array
 {
     $serial = strtoupper(hide_status_first_nonempty($body, 'serial', 'sn'));
-    $udid = strtolower(trim((string) ($body['udid'] ?? '')));
+    $udid = trim((string) ($body['udid'] ?? ''));
     if ($udid !== '' && strlen($udid) < 20 && !str_contains($udid, '-')) {
         if ($serial === '') {
             $serial = strtoupper($udid);
@@ -182,6 +182,151 @@ function hide_status_normalize_notify_identity(array $body): array
         $udid = '';
     }
     return ['serial' => $serial, 'udid' => $udid];
+}
+
+function hide_status_thaigsm_data_dir(): string
+{
+    foreach ([__DIR__ . '/../data', dirname(__DIR__) . '/data'] as $dir) {
+        if (is_dir($dir)) {
+            return $dir;
+        }
+    }
+    return __DIR__ . '/../data';
+}
+
+function hide_status_maybe_load_thaigsm_logger(): void
+{
+    static $loaded = false;
+    if ($loaded) {
+        return;
+    }
+    $path = dirname(__DIR__) . '/logger.php';
+    if (is_file($path)) {
+        require_once $path;
+    }
+    $loaded = true;
+}
+
+function hide_status_lookup_udid_from_bindings(string $serial): string
+{
+    $serial = strtoupper(trim($serial));
+    if ($serial === '') {
+        return '';
+    }
+    $path = hide_status_thaigsm_data_dir() . '/serial_bindings.json';
+    if (!is_file($path)) {
+        return '';
+    }
+    $json = json_decode((string) file_get_contents($path), true);
+    if (!is_array($json)) {
+        return '';
+    }
+    return trim((string) ($json[$serial] ?? ''));
+}
+
+/** @return array{udid: string, user: string, imei: string} */
+function hide_status_lookup_thaigsm_device_meta(string $serial): array
+{
+    $serial = strtoupper(trim($serial));
+    $meta = ['udid' => '', 'user' => '', 'imei' => ''];
+    if ($serial === '') {
+        return $meta;
+    }
+
+    $meta['udid'] = hide_status_lookup_udid_from_bindings($serial);
+
+    $ordersPath = hide_status_thaigsm_data_dir() . '/orders.json';
+    if (is_file($ordersPath)) {
+        $orders = json_decode((string) file_get_contents($ordersPath), true);
+        if (is_array($orders)) {
+            $best = null;
+            $bestTs = 0;
+            foreach ($orders as $order) {
+                if (!is_array($order)) {
+                    continue;
+                }
+                if (strtoupper(trim((string) ($order['serial'] ?? ''))) !== $serial) {
+                    continue;
+                }
+                $ts = (int) ($order['created_at'] ?? 0);
+                if ($ts >= $bestTs) {
+                    $bestTs = $ts;
+                    $best = $order;
+                }
+            }
+            if (is_array($best)) {
+                if ($meta['udid'] === '') {
+                    $meta['udid'] = trim((string) ($best['udid'] ?? ''));
+                }
+                $user = trim((string) ($best['account_name'] ?? $best['customer_name'] ?? $best['customer'] ?? ''));
+                if ($user !== '') {
+                    $meta['user'] = $user;
+                }
+            }
+        }
+    }
+
+    hide_status_maybe_load_thaigsm_logger();
+    if (function_exists('tg_main_db')) {
+        $pdo = tg_main_db();
+        if ($pdo instanceof PDO) {
+            try {
+                $stmt = $pdo->prepare(
+                    'SELECT o.imei, o.bound_serial, o.bound_fingerprint, u.email, u.name
+                     FROM imei_orders o
+                     LEFT JOIN users u ON u.id = o.user_id
+                     WHERE (UPPER(o.bound_serial) = :sn OR UPPER(o.imei) = :sn2)
+                     ORDER BY o.id DESC
+                     LIMIT 1'
+                );
+                $stmt->execute([':sn' => $serial, ':sn2' => $serial]);
+                $row = $stmt->fetch(PDO::FETCH_ASSOC);
+                if (is_array($row)) {
+                    if ($meta['udid'] === '') {
+                        $fp = trim((string) ($row['bound_fingerprint'] ?? ''));
+                        if (strlen($fp) >= 20 && str_contains($fp, '-')) {
+                            $meta['udid'] = $fp;
+                        }
+                    }
+                    $imeiRaw = trim((string) ($row['imei'] ?? ''));
+                    $imeiDigits = preg_replace('/\D+/', '', $imeiRaw) ?? '';
+                    if ($meta['imei'] === '' && strlen($imeiDigits) >= 14 && strlen($imeiDigits) <= 17) {
+                        $meta['imei'] = $imeiDigits;
+                    }
+                    if ($meta['user'] === '') {
+                        $email = trim((string) ($row['email'] ?? ''));
+                        $name = trim((string) ($row['name'] ?? ''));
+                        $meta['user'] = $email !== '' ? $email : $name;
+                    }
+                }
+            } catch (Throwable $e) {
+                // optional enrichment
+            }
+        }
+    }
+
+    return $meta;
+}
+
+/** @param array<string, mixed> $body */
+function hide_status_enrich_notify_body(array $body): array
+{
+    $identity = hide_status_normalize_notify_identity($body);
+    $serial = $identity['serial'];
+    if ($serial === '') {
+        return $body;
+    }
+    $meta = hide_status_lookup_thaigsm_device_meta($serial);
+    if (trim((string) ($body['udid'] ?? '')) === '' && $meta['udid'] !== '') {
+        $body['udid'] = $meta['udid'];
+    }
+    if (trim((string) ($body['user'] ?? '')) === '' && $meta['user'] !== '') {
+        $body['user'] = $meta['user'];
+    }
+    if (trim((string) ($body['imei'] ?? '')) === '' && $meta['imei'] !== '') {
+        $body['imei'] = $meta['imei'];
+    }
+    return $body;
 }
 
 function hide_status_format_notify_time(string $isoTime = ''): string
@@ -238,6 +383,7 @@ function hide_status_lookup_country(string $ip): string
  */
 function hide_status_format_vtool_hidden_message(array $body, string $modulesFallback = ''): string
 {
+    $body = hide_status_enrich_notify_body($body);
     $status = strtoupper(hide_status_dash((string) ($body['status'] ?? 'SUCCESS')));
     if ($status === '') {
         $status = 'SUCCESS';

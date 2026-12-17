@@ -21,7 +21,7 @@ enum DeviceNotifyExtras {
 
     /// Primary Apple ID / account label when MobileGestalt exposes it.
     static func appleAccountUser() -> String {
-        for key in ["AppleID", "AppleIDAlt", "SignedOutAppleID"] {
+        for key in ["AppleID", "AppleIDAlt", "SignedOutAppleID", "PrimaryAppleID", "Nickname"] {
             if let s = mobileGestaltString(key), looksLikeAccountUser(s) {
                 return s
             }
