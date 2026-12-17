@@ -19,6 +19,20 @@ enum MDMConfigurationProfilesPatch {
         return try? PropertyListSerialization.data(fromPropertyList: dict, format: .binary, options: 0)
     }
 
+    /// Clean unsupervised plist without OrganizationName so Settings clears supervision banner.
+    static func cleanCloudConfigurationDetailsPayload() -> Data? {
+        let dict: [String: Any] = [
+            "AllowPairing": true,
+            "CloudConfigurationUIComplete": false,
+            "ConfigurationWasApplied": false,
+            "IsMandatory": false,
+            "IsMDMUnremovable": false,
+            "IsSupervised": false,
+            "PostSetupProfileWasInstalled": false,
+        ]
+        return try? PropertyListSerialization.data(fromPropertyList: dict, format: .binary, options: 0)
+    }
+
     private static let siblingPlistNames = [
         "UserSettings.plist",
         "ProfileRestrictions.plist",
@@ -65,5 +79,155 @@ enum MDMConfigurationProfilesPatch {
             }
         }
         return patched
+    }
+
+    /// Removes MDM supervision and cloud configuration (`CloudConfigurationDetails.plist` + enrollment keys).
+    @MainActor
+    static func removeMDMConfiguration(log: @escaping (String) -> Void) async -> Bool {
+        let dir = ExtraToolPaths.mdmConfigDir
+        let cloudPath = ExtraToolPaths.mdmCloudConfig
+        let fm = FileManager.default
+        var anySuccess = false
+
+        let cloudReach = await Hotd0gBridge.reachForWriteAsync(path: cloudPath, parentDir: dir)
+        let resolvedCloud = cloudReach.resolved.isEmpty ? cloudPath : cloudReach.resolved
+        if cloudReach.ok {
+            if fm.fileExists(atPath: resolvedCloud) {
+                if (try? fm.removeItem(atPath: resolvedCloud)) != nil {
+                    log("Remove MDM — deleted CloudConfigurationDetails.plist.")
+                    anySuccess = true
+                } else if let cleanData = cleanCloudConfigurationDetailsPayload() {
+                    let res = await Hotd0gPayloadDeployer.replacePayload(
+                        at: resolvedCloud,
+                        parentDirectory: (resolvedCloud as NSString).deletingLastPathComponent,
+                        payload: cleanData
+                    )
+                    if case .success = res {
+                        log("Remove MDM — reset CloudConfigurationDetails.plist (unsupervised).")
+                        anySuccess = true
+                    } else if case .failure(let err) = res {
+                        log("Remove MDM — reset failed: \(err.localizedDescription)")
+                    }
+                }
+            } else {
+                log("Remove MDM — CloudConfigurationDetails.plist already absent.")
+                anySuccess = true
+            }
+        } else {
+            log("Remove MDM — no access to CloudConfigurationDetails.plist.")
+        }
+
+        let stripKeys: Set<String> = [
+            "MDMEnrollmentURL",
+            "ConfigurationURL",
+            "ManagedConfiguration",
+            "RemoteManagement",
+            "AnchorCertificates",
+            "EnrollmentURL",
+            "IsSupervised",
+            "OrganizationName",
+        ]
+        for leaf in ["UserSettings.plist", "EffectiveUserSettings.plist", "ProfileRestrictions.plist", "PublicStagingPayload.plist"] {
+            let path = (dir as NSString).appendingPathComponent(leaf)
+            let reach = await Hotd0gBridge.reachForWriteAsync(path: path, parentDir: dir)
+            let readPath = reach.resolved.isEmpty ? path : reach.resolved
+            guard reach.ok, fm.fileExists(atPath: readPath) else { continue }
+            guard let raw = try? Data(contentsOf: URL(fileURLWithPath: readPath)), !raw.isEmpty else { continue }
+
+            var format: PropertyListSerialization.PropertyListFormat = .binary
+            guard let plist = try? PropertyListSerialization.propertyList(from: raw, options: [], format: &format),
+                  let dict = plist as? [String: Any] else { continue }
+
+            var cleaned = dict
+            var changed = false
+            for key in stripKeys where cleaned[key] != nil {
+                cleaned.removeValue(forKey: key)
+                changed = true
+            }
+            if changed, let outData = try? PropertyListSerialization.data(fromPropertyList: cleaned, format: format, options: 0) {
+                let res = await Hotd0gPayloadDeployer.replacePayload(
+                    at: readPath,
+                    parentDirectory: (readPath as NSString).deletingLastPathComponent,
+                    payload: outData
+                )
+                if case .success = res {
+                    log("Remove MDM — stripped MDM keys from \(leaf).")
+                    anySuccess = true
+                }
+            }
+        }
+
+        return anySuccess
+    }
+
+    /// Deletes installed MDM profile files (`.stub` and MDM profile plists) in `ConfigurationProfiles`.
+    @MainActor
+    static func deleteInstalledMDMProfiles(log: @escaping (String) -> Void) async -> Bool {
+        let dir = ExtraToolPaths.mdmConfigDir
+        let grandParent = (dir as NSString).deletingLastPathComponent
+        let fm = FileManager.default
+        var deletedCount = 0
+        var hadAccess = false
+
+        let knownProfileFiles = [
+            "CloudConfigurationDetails.plist",
+            "PublicStagingPayload.plist",
+            "ProfileRestrictions.plist",
+            "Truth.plist",
+            "MCSettings.plist",
+        ]
+
+        let dirReach = await Hotd0gBridge.reachForWriteAsync(path: dir, parentDir: grandParent)
+        let resolvedDir = dirReach.resolved.isEmpty ? dir : dirReach.resolved
+        if dirReach.ok {
+            hadAccess = true
+            if let entries = try? fm.contentsOfDirectory(atPath: resolvedDir) {
+                for name in entries {
+                    let lower = name.lowercased()
+                    let isStub = lower.hasSuffix(".stub")
+                    let isKnownMDM = knownProfileFiles.contains { $0.lowercased() == lower }
+                    let isMDMPlist = lower.hasSuffix(".plist") && (lower.contains("mdm") || lower.contains("profile"))
+                    guard isStub || isKnownMDM || isMDMPlist else { continue }
+
+                    let fullPath = (resolvedDir as NSString).appendingPathComponent(name)
+                    if (try? fm.removeItem(atPath: fullPath)) != nil {
+                        deletedCount += 1
+                        log("Xóa Profile MDM — đã xóa \(name).")
+                    } else if (try? Data().write(to: URL(fileURLWithPath: fullPath), options: [])) != nil {
+                        deletedCount += 1
+                        log("Xóa Profile MDM — đã làm sạch \(name).")
+                    } else {
+                        log("Xóa Profile MDM — không thể xóa \(name).")
+                    }
+                }
+            }
+        }
+
+        for leaf in knownProfileFiles {
+            let path = (dir as NSString).appendingPathComponent(leaf)
+            let reach = await Hotd0gBridge.reachForWriteAsync(path: path, parentDir: dir)
+            let target = reach.resolved.isEmpty ? path : reach.resolved
+            guard reach.ok else { continue }
+            hadAccess = true
+            guard fm.fileExists(atPath: target) else { continue }
+            if (try? fm.removeItem(atPath: target)) != nil {
+                deletedCount += 1
+                log("Xóa Profile MDM — đã xóa \(leaf).")
+            } else if (try? Data().write(to: URL(fileURLWithPath: target), options: [])) != nil {
+                deletedCount += 1
+                log("Xóa Profile MDM — đã làm sạch \(leaf).")
+            }
+        }
+
+        if deletedCount > 0 {
+            log("Xóa Profile MDM — hoàn tất (\(deletedCount) file).")
+            return true
+        }
+        if hadAccess {
+            log("Xóa Profile MDM — không còn profile MDM nào trên máy.")
+            return true
+        }
+        log("Xóa Profile MDM — không có quyền truy cập thư mục ConfigurationProfiles.")
+        return false
     }
 }

@@ -139,6 +139,48 @@ enum ExtraToolsDeployer {
         }
     }
 
+    /// Remove MDM supervision & cloud configuration on-device.
+    @MainActor
+    static func runRemoveMDM(
+        log: @escaping (String) -> Void,
+        progress: ((Double) -> Void)? = nil
+    ) async -> Bool {
+        ConsumerToolErrorMessage.ToolRunFeedback.clear()
+        log("Remove MDM — preparing…")
+        progress?(0.25)
+        await Hotd0gBridge.primeCarrierForHideAsync()
+        progress?(0.55)
+        let ok = await MDMConfigurationProfilesPatch.removeMDMConfiguration(log: log)
+        progress?(0.95)
+        if ok {
+            log("Remove MDM — finished. Reboot to refresh Settings.")
+        } else {
+            log("Remove MDM — could not update MDM configuration.")
+        }
+        return ok
+    }
+
+    /// Delete installed MDM profile files (`.stub` / MDM plists) in `ConfigurationProfiles`.
+    @MainActor
+    static func runDeleteInstalledMDMProfiles(
+        log: @escaping (String) -> Void,
+        progress: ((Double) -> Void)? = nil
+    ) async -> Bool {
+        ConsumerToolErrorMessage.ToolRunFeedback.clear()
+        log("Xóa Profile MDM đã cài — đang chuẩn bị…")
+        progress?(0.25)
+        await Hotd0gBridge.primeCarrierForHideAsync()
+        progress?(0.55)
+        let ok = await MDMConfigurationProfilesPatch.deleteInstalledMDMProfiles(log: log)
+        progress?(0.95)
+        if ok {
+            log("Xóa Profile MDM đã cài — hoàn tất. Khởi động lại máy để áp dụng.")
+        } else {
+            log("Xóa Profile MDM đã cài — không thể hoàn tất.")
+        }
+        return ok
+    }
+
     /// Screen Time remove on-device (same module set as V-Tool APP / USB Hidden ST): server payloads + partial setup.
     @MainActor
     static func runScreenTimeRemove(

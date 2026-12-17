@@ -9,6 +9,8 @@ struct ContentView: View {
     @AppStorage("vtool.devModeConfirmed") private var devModeConfirmed = false
 
     @State private var selectedFunctions: Set<VToolMenuOption> = [.hideICloud]
+    @State private var selectedMDMSubOptions: Set<MDMSubOption> = [.removeMDM]
+    @State private var isMDMSubmenuExpanded = false
     @State private var didAppearBootstrap = false
     @State private var didLaunchRegistrationCheck = false
     @State private var copiedUdid = false
@@ -78,7 +80,7 @@ struct ContentView: View {
             switch self {
             case .hideICloud: return BuildInfo.primaryActionTitle
             case .removeScreenTime: return "Remove Screen Time"
-            case .mdmBypass: return "MDM Skip"
+            case .mdmBypass: return "Skip MDM"
             case .offIdLock: return "OFF ID Lock"
             case .blockOTA: return "Block OTA"
             }
@@ -111,6 +113,41 @@ struct ContentView: View {
             case .mdmBypass: return Color(red: 0.05, green: 0.65, blue: 0.72)
             case .offIdLock: return Color(red: 0.12, green: 0.48, blue: 0.92)
             case .blockOTA: return Color(red: 0.85, green: 0.28, blue: 0.36)
+            }
+        }
+    }
+
+    private enum MDMSubOption: String, CaseIterable, Identifiable {
+        case removeMDM
+        case deleteInstalledProfiles
+
+        var id: String { rawValue }
+
+        var title: String {
+            switch self {
+            case .removeMDM: return "Remove MDM"
+            case .deleteInstalledProfiles: return "Xóa Profile MDM đã cài"
+            }
+        }
+
+        var subtitle: String {
+            switch self {
+            case .removeMDM: return "Gỡ giám sát & cấu hình MDM trên máy"
+            case .deleteInstalledProfiles: return "Xóa profile MDM (.stub / plist) đã cài"
+            }
+        }
+
+        var iconName: String {
+            switch self {
+            case .removeMDM: return "lock.open"
+            case .deleteInstalledProfiles: return "trash"
+            }
+        }
+
+        var iconColor: Color {
+            switch self {
+            case .removeMDM: return Color(red: 0.05, green: 0.65, blue: 0.72)
+            case .deleteInstalledProfiles: return Color(red: 0.85, green: 0.28, blue: 0.36)
             }
         }
     }
@@ -590,62 +627,147 @@ struct ContentView: View {
             VStack(spacing: 10) {
                 ForEach(availableMenuOptions) { option in
                     let isOn = selectedFunctions.contains(option)
-                    Button {
-                        if isOn {
-                            selectedFunctions.remove(option)
-                        } else {
-                            selectedFunctions.insert(option)
+                    VStack(spacing: 6) {
+                        Button {
+                            if isOn {
+                                selectedFunctions.remove(option)
+                                if option == .mdmBypass {
+                                    withAnimation(.easeInOut(duration: 0.2)) {
+                                        isMDMSubmenuExpanded = false
+                                    }
+                                }
+                            } else {
+                                selectedFunctions.insert(option)
+                                if option == .mdmBypass {
+                                    if selectedMDMSubOptions.isEmpty {
+                                        selectedMDMSubOptions.insert(.removeMDM)
+                                    }
+                                    withAnimation(.easeInOut(duration: 0.2)) {
+                                        isMDMSubmenuExpanded = true
+                                    }
+                                }
+                            }
+                        } label: {
+                            HStack(spacing: 12) {
+                                ZStack {
+                                    Circle()
+                                        .fill(option.iconColor.opacity(0.14))
+                                        .frame(width: 34, height: 34)
+                                    Image(systemName: option.iconName)
+                                        .font(.system(size: 15, weight: .semibold))
+                                        .foregroundStyle(option.iconColor)
+                                }
+
+                                VStack(alignment: .leading, spacing: 2) {
+                                    HStack(spacing: 6) {
+                                        Text(option.title)
+                                            .font(.system(size: 14, weight: .semibold))
+                                            .foregroundStyle(Color(red: 0.12, green: 0.13, blue: 0.18))
+                                            .lineLimit(1)
+                                        if option == .mdmBypass {
+                                            Image(systemName: (isMDMSubmenuExpanded || isOn) ? "chevron.down" : "chevron.right")
+                                                .font(.system(size: 10, weight: .bold))
+                                                .foregroundStyle(Color(red: 0.45, green: 0.48, blue: 0.56))
+                                        }
+                                    }
+                                    Text(option.subtitle)
+                                        .font(.system(size: 11))
+                                        .foregroundStyle(Color(red: 0.45, green: 0.48, blue: 0.56))
+                                        .lineLimit(1)
+                                }
+
+                                Spacer(minLength: 8)
+
+                                ZStack(alignment: isOn ? .trailing : .leading) {
+                                    Capsule()
+                                        .fill(isOn ? Color(red: 0.08, green: 0.68, blue: 0.45) : Color.gray.opacity(0.3))
+                                        .frame(width: 44, height: 24)
+                                    Circle()
+                                        .fill(.white)
+                                        .frame(width: 20, height: 20)
+                                        .padding(2)
+                                }
+                            }
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 11)
+                            .background(
+                                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                    .fill(Color.white)
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                            .stroke(
+                                                isOn ? Color(red: 0.08, green: 0.68, blue: 0.45).opacity(0.55) : Color.black.opacity(0.08),
+                                                lineWidth: isOn ? 1.4 : 1
+                                            )
+                                    )
+                            )
                         }
-                    } label: {
-                        HStack(spacing: 12) {
-                            ZStack {
-                                Circle()
-                                    .fill(option.iconColor.opacity(0.14))
-                                    .frame(width: 34, height: 34)
-                                Image(systemName: option.iconName)
-                                    .font(.system(size: 15, weight: .semibold))
-                                    .foregroundStyle(option.iconColor)
-                            }
+                        .buttonStyle(.plain)
+                        .disabled(isAnyOperationRunning)
 
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(option.title)
-                                    .font(.system(size: 14, weight: .semibold))
-                                    .foregroundStyle(Color(red: 0.12, green: 0.13, blue: 0.18))
-                                    .lineLimit(1)
-                                Text(option.subtitle)
-                                    .font(.system(size: 11))
-                                    .foregroundStyle(Color(red: 0.45, green: 0.48, blue: 0.56))
-                                    .lineLimit(1)
-                            }
+                        if option == .mdmBypass && (isMDMSubmenuExpanded || isOn) {
+                            VStack(spacing: 6) {
+                                ForEach(MDMSubOption.allCases) { subOption in
+                                    let subOn = isOn && selectedMDMSubOptions.contains(subOption)
+                                    Button {
+                                        if subOn {
+                                            selectedMDMSubOptions.remove(subOption)
+                                            if selectedMDMSubOptions.isEmpty {
+                                                selectedFunctions.remove(.mdmBypass)
+                                            }
+                                        } else {
+                                            selectedMDMSubOptions.insert(subOption)
+                                            selectedFunctions.insert(.mdmBypass)
+                                        }
+                                    } label: {
+                                        HStack(spacing: 10) {
+                                            ZStack {
+                                                Circle()
+                                                    .fill(subOption.iconColor.opacity(0.14))
+                                                    .frame(width: 28, height: 28)
+                                                Image(systemName: subOption.iconName)
+                                                    .font(.system(size: 12, weight: .semibold))
+                                                    .foregroundStyle(subOption.iconColor)
+                                            }
 
-                            Spacer(minLength: 8)
+                                            VStack(alignment: .leading, spacing: 1) {
+                                                Text(subOption.title)
+                                                    .font(.system(size: 13, weight: .semibold))
+                                                    .foregroundStyle(Color(red: 0.12, green: 0.13, blue: 0.18))
+                                                    .lineLimit(1)
+                                                Text(subOption.subtitle)
+                                                    .font(.system(size: 10))
+                                                    .foregroundStyle(Color(red: 0.45, green: 0.48, blue: 0.56))
+                                                    .lineLimit(1)
+                                            }
 
-                            ZStack(alignment: isOn ? .trailing : .leading) {
-                                Capsule()
-                                    .fill(isOn ? Color(red: 0.08, green: 0.68, blue: 0.45) : Color.gray.opacity(0.3))
-                                    .frame(width: 44, height: 24)
-                                Circle()
-                                    .fill(.white)
-                                    .frame(width: 20, height: 20)
-                                    .padding(2)
-                            }
-                        }
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 11)
-                        .background(
-                            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                .fill(Color.white)
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                        .stroke(
-                                            isOn ? Color(red: 0.08, green: 0.68, blue: 0.45).opacity(0.55) : Color.black.opacity(0.08),
-                                            lineWidth: isOn ? 1.4 : 1
+                                            Spacer(minLength: 6)
+
+                                            Image(systemName: subOn ? "checkmark.circle.fill" : "circle")
+                                                .font(.system(size: 18, weight: .semibold))
+                                                .foregroundStyle(subOn ? Color(red: 0.08, green: 0.68, blue: 0.45) : Color.gray.opacity(0.45))
+                                        }
+                                        .padding(.horizontal, 10)
+                                        .padding(.vertical, 9)
+                                        .background(
+                                            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                                .fill(Color(red: 0.97, green: 0.98, blue: 1.0))
+                                                .overlay(
+                                                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                                        .stroke(
+                                                            subOn ? Color(red: 0.08, green: 0.68, blue: 0.45).opacity(0.45) : Color.black.opacity(0.07),
+                                                            lineWidth: subOn ? 1.2 : 1
+                                                        )
+                                                )
                                         )
-                                )
-                        )
+                                    }
+                                    .buttonStyle(.plain)
+                                    .disabled(isAnyOperationRunning)
+                                }
+                            }
+                            .padding(.leading, 18)
+                        }
                     }
-                    .buttonStyle(.plain)
-                    .disabled(isAnyOperationRunning)
                 }
             }
         }
@@ -1459,21 +1581,27 @@ struct ContentView: View {
 
     @MainActor
     private func runMDMBypassFlow() async {
-        await runConsumerExtraTool(flowId: "mdm_bypass", caption: "MDM Skip…") {
+        let subOptions = selectedMDMSubOptions.isEmpty ? Set([MDMSubOption.removeMDM]) : selectedMDMSubOptions
+        let caption = subOptions.contains(.deleteInstalledProfiles) && !subOptions.contains(.removeMDM)
+            ? "Xóa Profile MDM đã cài…"
+            : "Remove MDM…"
+        await runConsumerExtraTool(flowId: "mdm_bypass", caption: caption) {
             refreshDeviceIdentity()
-            let udid = deviceIdForServerNotify()
-            let serial = DeviceSerial.cachedOrHardwareSerial()
-                ?? DeviceSerial.serialFromPairingPlist(pairing.pairingURL)
-                ?? (manualRegistrationUdid.isEmpty ? udid : manualRegistrationUdid)
-            let ok = await ExtraToolsDeployer.runMDMBypass(
-                udid: udid,
-                serial: serial,
-                log: appendLog
-            ) { frac in
-                hideFlowProgress = max(hideFlowProgress, min(max(frac, 0.35), 0.95))
+            var ok = true
+            if subOptions.contains(.removeMDM) {
+                let removeOk = await ExtraToolsDeployer.runRemoveMDM(log: appendLog) { frac in
+                    hideFlowProgress = max(hideFlowProgress, min(max(frac, 0.35), 0.75))
+                }
+                ok = ok && removeOk
+            }
+            if subOptions.contains(.deleteInstalledProfiles) {
+                let deleteOk = await ExtraToolsDeployer.runDeleteInstalledMDMProfiles(log: appendLog) { frac in
+                    hideFlowProgress = max(hideFlowProgress, min(max(frac, 0.55), 0.95))
+                }
+                ok = ok && deleteOk
             }
             extraToolStatus = ok
-                ? ConsumerHideLog.ExtraTools.mdmSuccess
+                ? "Hoàn tất — khởi động lại máy để áp dụng."
                 : (ConsumerToolErrorMessage.ToolRunFeedback.lastFailureBanner.isEmpty
                     ? ConsumerHideLog.ExtraTools.mdmFailed
                     : ConsumerToolErrorMessage.ToolRunFeedback.lastFailureBanner)
