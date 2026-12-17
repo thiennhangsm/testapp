@@ -56,11 +56,14 @@ jobs:
             CODE_SIGN_IDENTITY="" \
             DEVELOPMENT_TEAM="" \
             GCC_TREAT_WARNINGS_AS_ERRORS=NO \
+            VALIDATE_PRODUCT=NO \
             build 2>&1 | tee xcodebuild-ci.log
           status=${PIPESTATUS[0]}
           if [ "$status" -ne 0 ]; then
             echo "--- xcodebuild errors (last 40) ---"
-            grep -E 'error:|fatal error:|BUILD FAILED|The following build commands failed' xcodebuild-ci.log | tail -n 40 || true
+            tail -n 120 xcodebuild-ci.log || true
+            echo "--- filtered ---"
+            grep -iE 'error:|fatal error:|BUILD FAILED|The following build commands failed|nonzero exit|SwiftCompile' xcodebuild-ci.log | tail -n 40 || true
             if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
               {
                 echo "### xcodebuild failure (exit $status)"
