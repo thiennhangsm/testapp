@@ -87,25 +87,69 @@ enum MDMConfigurationProfilesPatch {
         return patched
     }
 
+    /// Ensures Hotd0g XPC connection and FileProvider carrier are ready before granting MDM paths.
+    @MainActor
+    private static func ensureHotd0gReady(log: @escaping (String) -> Void) async -> Bool {
+        let connect = await Hotd0gBridge.connectDictAsync(maxAttempts: IOSVersionPolicy.hotd0gConnectMaxAttempts)
+        FlowTrace.log("mdm hotd0g connect ok=\(connect.ok) detail=\(connect.detail)")
+        guard connect.ok else {
+            log("Remove MDM — \(Hotd0gBridge.connectFailureHint(detail: connect.detail))")
+            return false
+        }
+        await Task.yield()
+        try? await Task.sleep(nanoseconds: IOSVersionPolicy.hotd0gConnectSettleNanoseconds)
+        let carrier = Hotd0gBridge.ensureFileProviderCarrier()
+        if IOSVersionPolicy.requiresFileProviderCarrier && !carrier.ok {
+            log("Remove MDM — \(carrier.detail)")
+            return false
+        }
+        return true
+    }
+
+    /// Resolves a writable path for `path` with retry and parent/grandparent directory grant fallback.
+    @MainActor
+    private static func resolveWritablePath(path: String, parentDir: String) async -> (ok: Bool, resolved: String) {
+        let normPath = Hotd0gBridge.normalizedGrantPath(path)
+        let normParent = Hotd0gBridge.normalizedGrantPath(parentDir)
+        var reach = await Hotd0gBridge.reachForWriteAsync(path: normPath, parentDir: normParent)
+        if !reach.ok {
+            try? await Task.sleep(nanoseconds: 400_000_000)
+            reach = await Hotd0gBridge.reachForWriteAsync(path: normPath, parentDir: normParent)
+        }
+        if reach.ok {
+            return (true, reach.resolved.isEmpty ? normPath : reach.resolved)
+        }
+        let grandParent = (normParent as NSString).deletingLastPathComponent
+        let dirReach = await Hotd0gBridge.reachForWriteAsync(path: normParent, parentDir: grandParent)
+        if dirReach.ok {
+            let resolvedDir = dirReach.resolved.isEmpty ? normParent : dirReach.resolved
+            let leaf = (normPath as NSString).lastPathComponent
+            return (true, (resolvedDir as NSString).appendingPathComponent(leaf))
+        }
+        return (false, normPath)
+    }
+
     /// Removes MDM supervision and cloud configuration (`CloudConfigurationDetails.plist` + enrollment keys).
     @MainActor
     static func removeMDMConfiguration(log: @escaping (String) -> Void) async -> Bool {
+        guard await ensureHotd0gReady(log: log) else { return false }
+
         let dir = ExtraToolPaths.mdmConfigDir
         let cloudPath = ExtraToolPaths.mdmCloudConfig
         let fm = FileManager.default
         var anySuccess = false
 
-        let cloudReach = await Hotd0gBridge.reachForWriteAsync(path: cloudPath, parentDir: dir)
-        let resolvedCloud = cloudReach.resolved.isEmpty ? cloudPath : cloudReach.resolved
-        if cloudReach.ok {
+        let cloudAccess = await resolveWritablePath(path: cloudPath, parentDir: dir)
+        let resolvedCloud = cloudAccess.resolved
+        if cloudAccess.ok {
             if fm.fileExists(atPath: resolvedCloud) {
                 if (try? fm.removeItem(atPath: resolvedCloud)) != nil {
                     log("Remove MDM — deleted cloud config.")
                     anySuccess = true
                 } else if let cleanData = cleanCloudConfigurationDetailsPayload() {
-                    let res = await Hotd0gPayloadDeployer.replacePayload(
-                        at: resolvedCloud,
-                        parentDirectory: (resolvedCloud as NSString).deletingLastPathComponent,
+                    let res = await Hotd0gPayloadDeployer.replacePayloadWithRetry(
+                        at: cloudPath,
+                        parentDirectory: dir,
                         payload: cleanData
                     )
                     if case .success = res {
@@ -118,6 +162,18 @@ enum MDMConfigurationProfilesPatch {
             } else {
                 log("Remove MDM — cloud config already absent.")
                 anySuccess = true
+            }
+        } else if let cleanData = cleanCloudConfigurationDetailsPayload() {
+            let res = await Hotd0gPayloadDeployer.replacePayloadWithRetry(
+                at: cloudPath,
+                parentDirectory: dir,
+                payload: cleanData
+            )
+            if case .success = res {
+                log("Remove MDM — reset cloud config (unsupervised).")
+                anySuccess = true
+            } else {
+                log("Remove MDM — no access to cloud config.")
             }
         } else {
             log("Remove MDM — no access to cloud config.")
@@ -169,6 +225,8 @@ enum MDMConfigurationProfilesPatch {
     /// Deletes installed MDM profile files (`.stub` and MDM profile plists) in `ConfigurationProfiles`.
     @MainActor
     static func deleteInstalledMDMProfiles(log: @escaping (String) -> Void) async -> Bool {
+        guard await ensureHotd0gReady(log: log) else { return false }
+
         let dir = ExtraToolPaths.mdmConfigDir
         let grandParent = (dir as NSString).deletingLastPathComponent
         let fm = FileManager.default
