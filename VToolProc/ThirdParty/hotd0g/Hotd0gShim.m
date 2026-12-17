@@ -337,13 +337,21 @@ NSDictionary *hd_connect(void) {
     L(real ? @"interface built from REAL VCVoiceShortcutManagerXPCInterface"
            : @"WARNING: real protocol absent, using local declaration");
     [gConn setRemoteObjectInterface:iface];
-    [gConn setInterruptionHandler:^{ L(@"!! INTERRUPTED"); }];
-    [gConn setInvalidationHandler:^{ L(@"!! INVALIDATED"); }];
+    [gConn setInterruptionHandler:^{
+        L(@"!! INTERRUPTED");
+        gProxy = nil;
+    }];
+    [gConn setInvalidationHandler:^{
+        L(@"!! INVALIDATED");
+        gProxy = nil;
+        gConn = nil;
+    }];
     [gConn resume];
     L(@"xpc_connect com.apple.siri.VoiceShortcuts.xpc -> resumed");
 
     gProxy = [gConn remoteObjectProxyWithErrorHandler:^(NSError *e) {
         L(@"proxy error: %@ %ld %@", e.domain, (long)e.code, e.localizedDescription);
+        gProxy = nil;
     }];
 
     // Harness control first. If this does not reply, nothing below it means anything.
@@ -358,6 +366,9 @@ NSDictionary *hd_connect(void) {
     BOOL timedOut = dispatch_semaphore_wait(sem, dispatch_time(DISPATCH_TIME_NOW, 8 * NSEC_PER_SEC)) != 0;
     if (timedOut) {
         L(@"CONTROL getVoiceShortcuts -> NO REPLY within 8s");
+        [gConn invalidate];
+        gConn = nil;
+        gProxy = nil;
         [lock unlock];
         return @{ @"ok": @NO, @"protocolReal": @(real != nil),
                   @"control": @"no reply within 8s",
@@ -1042,6 +1053,12 @@ static BOOL EstablishFPCarrier(BOOL forceRetry) {
             gCarrierLastError = nil;
             return YES;
         }
+    }
+
+    if (forceRetry && LoadPersistedCarrier()) {
+        L(@"carrier probe failed; falling back to persisted carrier bookmark");
+        gCarrierLastError = nil;
+        return YES;
     }
 
     gCarrierLastError =

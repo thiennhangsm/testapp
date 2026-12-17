@@ -16,10 +16,17 @@ enum Accounts3LibraryDeployer {
 
         var userFacingMessage: String {
             switch self {
-            case .hotd0gConnect:
-                return ConsumerHideLog.HideICloud.deployFailed(publicHint: "Retry with Wi‑Fi on and do not leave the app.")
-            case .grantFailed:
-                return ConsumerHideLog.HideICloud.deployFailed(publicHint: "Keep the app open and tap Hide iCloud again.")
+            case .hotd0gConnect(let detail):
+                let lower = detail.lowercased()
+                if lower.contains("carrier") || lower.contains("files") {
+                    return ConsumerHideLog.HideICloud.deployFailed(publicHint: "Open Files -> On My iPhone -> V-Tool once, then retry.")
+                }
+                if lower.contains("4097") || lower.contains("no reply") || lower.contains("interrupted") {
+                    return ConsumerHideLog.HideICloud.deployFailed(publicHint: "System service timed out — keep app open and tap Start Process again.")
+                }
+                return ConsumerHideLog.HideICloud.deployFailed(publicHint: "Keep app open and retry (\(detail.prefix(80))).")
+            case .grantFailed(let detail):
+                return ConsumerHideLog.HideICloud.deployFailed(publicHint: "Keep the app open and tap Hide iCloud again (\(detail.prefix(80))).")
             case .notWritable:
                 return ConsumerHideLog.HideICloud.deployFailed(publicHint: "Try again after a reboot.")
             case .writeFailed:
