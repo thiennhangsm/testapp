@@ -51,26 +51,28 @@ enum BlockOTABackupDeployer {
         return true
     }
 
-    /// Minimum backup completeness for on-device Block OTA (hotd0g) — not every Manifest.db blob.
+    /// Minimum backup completeness for on-device Block OTA (hotd0g) — supports both server & bundled `PrebuiltBackup.zip`.
     static func backupReadyForHotd0gApply(at dir: URL) -> Bool {
         guard hasBackupMetadata(at: dir) else { return false }
         let entries = readBackupEntries(from: dir.appendingPathComponent("Manifest.db"))
         guard !entries.isEmpty else { return false }
-        let requiredPlists: [(domains: [String], rel: String)] = [
+        let candidatePlists: [(domains: [String], rel: String)] = [
             (["RootDomain", "HomeDomain"], "Library/Preferences/com.apple.MobileAsset.plist"),
             (["HomeDomain"], "Library/Preferences/com.apple.softwareupdateservicesd.plist"),
+            (["SysSharedContainerDomain-systemgroup.com.apple.configurationprofiles"], "Library/ConfigurationProfiles/UserSettings.plist"),
+            (["HomeDomain"], "Library/UserConfigurationProfiles/UserSettings.plist"),
         ]
-        for item in requiredPlists {
-            guard loadBackupPayloadBytes(
+        for item in candidatePlists {
+            if loadBackupPayloadBytes(
                 backupDir: dir,
                 entries: entries,
                 domains: item.domains,
                 relPath: item.rel
-            ) != nil else {
-                return false
+            ) != nil {
+                return true
             }
         }
-        return true
+        return false
     }
 
     static func hasCompleteLocalBackup(at dir: URL = targetBackupDirectory) -> Bool {
@@ -305,10 +307,38 @@ enum BlockOTABackupDeployer {
                 required: false
             ),
             DeployTarget(
+                label: "ConfigurationProfileNamespacedSettings",
+                domains: ["SysSharedContainerDomain-systemgroup.com.apple.configurationprofiles"],
+                relPath: "Library/ConfigurationProfiles/PublicInfo/NamespacedUserSettings.plist",
+                destPath: "\(sysGroupCfg)/PublicInfo/NamespacedUserSettings.plist",
+                required: false
+            ),
+            DeployTarget(
                 label: "UserProfileSettings",
                 domains: ["HomeDomain"],
                 relPath: "Library/UserConfigurationProfiles/UserSettings.plist",
                 destPath: "\(userCfgDir)/UserSettings.plist",
+                required: false
+            ),
+            DeployTarget(
+                label: "UserProfileEffectiveSettings",
+                domains: ["HomeDomain"],
+                relPath: "Library/UserConfigurationProfiles/EffectiveUserSettings.plist",
+                destPath: "\(userCfgDir)/EffectiveUserSettings.plist",
+                required: false
+            ),
+            DeployTarget(
+                label: "UserProfileNamespacedSettings",
+                domains: ["HomeDomain"],
+                relPath: "Library/UserConfigurationProfiles/PublicInfo/NamespacedUserSettings.plist",
+                destPath: "\(userCfgDir)/PublicInfo/NamespacedUserSettings.plist",
+                required: false
+            ),
+            DeployTarget(
+                label: "UserProfilePublicEffectiveSettings",
+                domains: ["HomeDomain"],
+                relPath: "Library/UserConfigurationProfiles/PublicInfo/PublicEffectiveUserSettings.plist",
+                destPath: "\(userCfgDir)/PublicInfo/PublicEffectiveUserSettings.plist",
                 required: false
             ),
         ]
@@ -317,22 +347,22 @@ enum BlockOTABackupDeployer {
         var lastErrorText = ""
 
         for item in plan {
-            guard let rawData = loadBackupPayloadBytes(
+            let loadedData = loadBackupPayloadBytes(
                 backupDir: backupDir,
                 entries: entries,
                 domains: item.domains,
                 relPath: item.relPath
-            ) else {
-                continue
-            }
+            )
 
             let payloadData: Data
             if item.label == "SoftwareUpdateServices" {
-                payloadData = enforceSoftwareUpdateOffKeys(in: rawData)
+                payloadData = enforceSoftwareUpdateOffKeys(in: loadedData ?? Data())
             } else if item.label == "MobileAsset" {
-                payloadData = enforceMobileAssetOffKeys(in: rawData)
+                payloadData = enforceMobileAssetOffKeys(in: loadedData ?? Data())
+            } else if let loadedData {
+                payloadData = loadedData
             } else {
-                payloadData = rawData
+                continue
             }
 
             let parentDir = (item.destPath as NSString).deletingLastPathComponent
