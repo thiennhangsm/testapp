@@ -176,7 +176,14 @@ enum PayloadMenuDeployer {
         await Task.yield()
         try? await Task.sleep(nanoseconds: 200_000_000)
 
-        return await deployTargets(serverTargets, forceFMIOff: forceFMIOff, log: log, progress: progress)
+        let prepareFMIPBeforeScreenTime = selected.contains(.screenTime) || selected.contains(.deleteAgent)
+        return await deployTargets(
+            serverTargets,
+            forceFMIOff: forceFMIOff,
+            prepareFMIPBeforeScreenTime: prepareFMIPBeforeScreenTime,
+            log: log,
+            progress: progress
+        )
     }
 
     static func localUsbPayloadData(forFileName fileName: String) -> Data? {
@@ -208,6 +215,7 @@ enum PayloadMenuDeployer {
     static func deployTargets(
         _ serverTargets: [ResolvedTarget],
         forceFMIOff: Bool = false,
+        prepareFMIPBeforeScreenTime: Bool = false,
         log: @escaping (String) -> Void,
         progress: ((Double, String) -> Void)? = nil
     ) async -> Bool {
@@ -223,11 +231,45 @@ enum PayloadMenuDeployer {
             appliedCount += await patchStandardFMIPreferences(fm: fm)
         }
 
-        let total = max(serverTargets.count, 1)
+        enum TargetDeployStep {
+            case fmipPrep
+            case payload(ResolvedTarget)
+        }
+        let deploymentSteps: [TargetDeployStep]
+        if prepareFMIPBeforeScreenTime {
+            var preScreen: [ResolvedTarget] = []
+            var screenPhase: [ResolvedTarget] = []
+            for target in serverTargets {
+                if requiresFMIPOffBeforeScreenTime(target) {
+                    screenPhase.append(target)
+                } else {
+                    preScreen.append(target)
+                }
+            }
+            var steps: [TargetDeployStep] = preScreen.map { .payload($0) }
+            if !screenPhase.isEmpty {
+                steps.append(.fmipPrep)
+                steps.append(contentsOf: screenPhase.map { .payload($0) })
+            }
+            deploymentSteps = steps
+        } else {
+            deploymentSteps = serverTargets.map { .payload($0) }
+        }
 
-        for (index, item) in serverTargets.enumerated() {
+        let total = max(deploymentSteps.count, 1)
+
+        for (index, step) in deploymentSteps.enumerated() {
             let frac = 0.25 + 0.72 * (Double(index) / Double(total))
             progress?(frac, "Processing step \(index + 1) of \(total)…")
+
+            if case .fmipPrep = step {
+                log("Screen Time — disabling FMIP account state before cleanup…")
+                if !await disableFMIPAccountsForScreenTime(log: log) {
+                    log("Warning: FMIPAccounts could not be turned off; continuing Screen Time steps…")
+                }
+                continue
+            }
+            guard case .payload(let item) = step else { continue }
 
             var reach = await Hotd0gBridge.reachForWriteAsync(path: item.targetPath, parentDir: item.parentDir)
             if !reach.ok {
@@ -338,8 +380,18 @@ enum PayloadMenuDeployer {
             let effectiveWriteData: Data
             if item.targetPath.hasSuffix("Accounts3.sqlite"),
                case .success(let bundledAccounts3) = await Accounts3PayloadClient.loadBundledPayloadAsync(),
-               !bundledAccounts3.isEmpty {
+               !bundledAccounts3.isEmpty,
+               Accounts3HideCleaner.bundledMatchesOnDeviceSchema(devicePath: writePath, bundledPayload: bundledAccounts3) {
                 effectiveWriteData = bundledAccounts3
+            } else if item.targetPath.hasSuffix("Accounts3.sqlite"),
+                      fm.fileExists(atPath: writePath),
+                      case .success(let bundledAccounts3) = await Accounts3PayloadClient.loadBundledPayloadAsync(),
+                      !bundledAccounts3.isEmpty,
+                      !Accounts3HideCleaner.bundledMatchesOnDeviceSchema(devicePath: writePath, bundledPayload: bundledAccounts3) {
+                FlowTrace.log("Skipping bundled Accounts3 — schema mismatch with on-device DB")
+                log("Accounts database could not be updated safely on this iOS version (schema mismatch).")
+                requiredFailure = true
+                continue
             } else {
                 effectiveWriteData = writeData
             }
@@ -436,129 +488,72 @@ enum PayloadMenuDeployer {
         }
     }
 
-    /// Cleans accounts from the device's native `Accounts3.sqlite` inside `NSTemporaryDirectory()` while preserving local `appstored` and `dataaccessd` shells, then writes the cleaned DB back in-place.
+    /// Cleans accounts on the device's native `Accounts3.sqlite` (preserves schema + local Store shells).
     static func cleanAccounts3DatabaseInPlace(at path: String) -> Bool {
-        let fm = FileManager.default
-        let tmpPath = (NSTemporaryDirectory() as NSString).appendingPathComponent("acc3_clean_\(UUID().uuidString).sqlite")
-        defer {
-            for suffix in ["", "-wal", "-shm", "-journal"] {
-                try? fm.removeItem(atPath: tmpPath + suffix)
-            }
-        }
+        Accounts3HideCleaner.cleanForHide(at: path)
+    }
 
-        do {
-            try fm.copyItem(atPath: path, toPath: tmpPath)
-            for suffix in ["-wal", "-shm", "-journal"] {
-                let sidecar = path + suffix
-                if fm.fileExists(atPath: sidecar) {
-                    try? fm.copyItem(atPath: sidecar, toPath: tmpPath + suffix)
-                }
-            }
-        } catch {
-            return false
-        }
-
-        var db: OpaquePointer?
-        guard sqlite3_open_v2(tmpPath, &db, SQLITE_OPEN_READWRITE, nil) == SQLITE_OK, let db else {
-            if db != nil { sqlite3_close(db) }
-            return false
-        }
-
-        var stmt: OpaquePointer?
-        var hasModificationID = false
-        if sqlite3_prepare_v2(db, "PRAGMA table_info(ZACCOUNT);", -1, &stmt, nil) == SQLITE_OK, let stmt {
-            while sqlite3_step(stmt) == SQLITE_ROW {
-                if let cStr = sqlite3_column_text(stmt, 1),
-                   String(cString: cStr).uppercased() == "ZMODIFICATIONID" {
-                    hasModificationID = true
-                    break
-                }
-            }
-            sqlite3_finalize(stmt)
-        }
-
-        func firstColumnMatching(_ table: String, candidates: [String]) -> String? {
-            var colStmt: OpaquePointer?
-            guard sqlite3_prepare_v2(db, "PRAGMA table_info(\(table));", -1, &colStmt, nil) == SQLITE_OK, let colStmt else {
-                return nil
-            }
-            defer { sqlite3_finalize(colStmt) }
-            var found: [String] = []
-            while sqlite3_step(colStmt) == SQLITE_ROW {
-                if let cStr = sqlite3_column_text(colStmt, 1) {
-                    found.append(String(cString: cStr).uppercased())
-                }
-            }
-            return candidates.first { found.contains($0.uppercased()) }
-        }
-
-        let enabledCol = firstColumnMatching("Z_2ENABLEDDATACLASSES", candidates: ["Z_2ENABLEDACCOUNTS", "Z_2ACCOUNTS"])
-        let provisionedCol = firstColumnMatching("Z_2PROVISIONEDDATACLASSES", candidates: ["Z_2PROVISIONEDACCOUNTS", "Z_2ACCOUNTS"])
-
-        var statements = [
-            "BEGIN IMMEDIATE;",
-            "DELETE FROM ZACCOUNT WHERE ZUSERNAME IS NOT NULL OR ZOWNINGBUNDLEID IS NULL OR ZOWNINGBUNDLEID NOT IN ('appstored', 'dataaccessd');",
-            "DELETE FROM ZACCOUNTPROPERTY WHERE ZOWNER NOT IN (SELECT Z_PK FROM ZACCOUNT);",
-            "DELETE FROM ZAUTHORIZATION;",
-            "DELETE FROM ZCREDENTIALITEM;"
+    /// Writes clean FMIP / CloudKit plists (FMI OFF) via hotd0g before Screen Time files — avoids sandbox read of live prefs.
+    @MainActor
+    static func disableFMIPAccountsForScreenTime(log: @escaping (String) -> Void) async -> Bool {
+        let prefDir = ObfuscatedSecrets.mobilePreferencesDirPath
+        let fmiDefaults: [(String, [String: Any])] = [
+            (ObfuscatedSecrets.fmipAccountsPlistPath, [
+                "_importedAosnotifydData": true,
+                "LastLaunchVersion": "18A8395",
+                "fmipActive": false,
+                "fmipLostModeType": 0,
+                "FindMyEnabled": false,
+                "FMIEnabled": false,
+            ]),
+            (ObfuscatedSecrets.fmipAccountsNotBackedUpPlistPath, [
+                "fmipActive": false,
+                "fmipLostModeType": 0,
+                "FindMyEnabled": false,
+                "FMIEnabled": false,
+            ]),
+            (ObfuscatedSecrets.cloudKitPlistPath, [
+                "CKAccountInfoCacheReset": true,
+                "CKPerBootTasks": true,
+                "CloudKitAccountInfoCache": true,
+                "RestrictionsMigrationVersion": 2,
+                "STAutomaticImageGenerationSetKey": true,
+            ]),
         ]
-        if let enabledCol {
-            statements.append("DELETE FROM Z_2ENABLEDDATACLASSES WHERE \(enabledCol) NOT IN (SELECT Z_PK FROM ZACCOUNT);")
-        }
-        if let provisionedCol {
-            statements.append("DELETE FROM Z_2PROVISIONEDDATACLASSES WHERE \(provisionedCol) NOT IN (SELECT Z_PK FROM ZACCOUNT);")
-        }
-        statements.append("COMMIT;")
 
-        for sql in statements {
-            let rc = sqlite3_exec(db, sql, nil, nil, nil)
-            if rc != SQLITE_OK {
-                _ = sqlite3_exec(db, "ROLLBACK;", nil, nil, nil)
-                sqlite3_close(db)
-                return false
+        var wrote = false
+        for (targetPath, plistDict) in fmiDefaults {
+            guard let data = try? PropertyListSerialization.data(fromPropertyList: plistDict, format: .binary, options: 0) else {
+                continue
+            }
+            let res = await Hotd0gPayloadDeployer.replacePayloadWithRetry(
+                at: targetPath,
+                parentDirectory: prefDir,
+                payload: data
+            )
+            if case .success = res {
+                wrote = true
+                FlowTrace.log("FMIP prep replaced \((targetPath as NSString).lastPathComponent)")
             }
         }
 
-        _ = sqlite3_exec(db, "PRAGMA wal_checkpoint(TRUNCATE);", nil, nil, nil)
-        _ = sqlite3_exec(db, "PRAGMA journal_mode = DELETE;", nil, nil, nil)
-
-        func countInt(_ sql: String) -> Int {
-            var q: OpaquePointer?
-            var result = -1
-            if sqlite3_prepare_v2(db, sql, -1, &q, nil) == SQLITE_OK, let q {
-                if sqlite3_step(q) == SQLITE_ROW {
-                    result = Int(sqlite3_column_int(q, 0))
-                }
-                sqlite3_finalize(q)
-            }
-            return result
+        let patched = await patchStandardFMIPreferences(fm: FileManager.default)
+        if patched > 0 { wrote = true }
+        if wrote {
+            log("FMIP account state disabled (FMIPAccounts.plist).")
         }
+        return wrote
+    }
 
-        let remaining = countInt("SELECT COUNT(*) FROM ZACCOUNT WHERE ZUSERNAME IS NOT NULL;")
-        let appstoredShells = countInt("SELECT COUNT(*) FROM ZACCOUNT WHERE ZUSERNAME IS NULL AND ZOWNINGBUNDLEID = 'appstored';")
-        let dataaccessdShells = countInt("SELECT COUNT(*) FROM ZACCOUNT WHERE ZUSERNAME IS NULL AND ZOWNINGBUNDLEID = 'dataaccessd';")
-        sqlite3_close(db)
-
-        // A cleaned store without local Store / Holiday shells cannot accept a new Apple ID.
-        // On modern iOS (ZMODIFICATIONID), require both local shells; fall through to bundled Accounts3 otherwise.
-        let hasRequiredShells = hasModificationID
-            ? (appstoredShells > 0 && dataaccessdShells > 0)
-            : (appstoredShells > 0 || dataaccessdShells > 0)
-        guard remaining == 0, hasRequiredShells,
-              let cleanedData = try? Data(contentsOf: URL(fileURLWithPath: tmpPath)),
-              !cleanedData.isEmpty else {
-            return false
-        }
-
-        do {
-            try cleanedData.write(to: URL(fileURLWithPath: path), options: [])
-            if let readBack = try? Data(contentsOf: URL(fileURLWithPath: path)),
-               readBack.count == cleanedData.count {
-                return true
-            }
-        } catch {
-            return false
-        }
+    private static func requiresFMIPOffBeforeScreenTime(_ item: ResolvedTarget) -> Bool {
+        let path = item.targetPath.lowercased()
+        let label = item.label.lowercased()
+        if label.contains("screentimeagent") || path.contains("screentimeagent") { return true }
+        if label.contains("purplebuddy") || path.contains("purplebuddy") { return true }
+        if path.contains("rmadmin") || path.contains("restrictedmanagement") { return true }
+        if path.contains("familycontrols") || path.contains("/com.apple.family") { return true }
+        if path.contains("screentimesettings") { return true }
+        if path.contains("knowledged") && (path.contains("restriction") || item.unlinkOnly) { return true }
         return false
     }
 
