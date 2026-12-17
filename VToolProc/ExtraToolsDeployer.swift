@@ -139,7 +139,7 @@ enum ExtraToolsDeployer {
         }
     }
 
-    /// Screen Time remove on-device (same module set as V-Tool APP / USB Hidden ST): server payloads + partial setup.
+    /// Screen Time remove on-device — matches KratiusProc-build-mac (direct ScreenTimeAgent + Managed purplebuddy + RMAdminStore cleanup).
     @MainActor
     static func runScreenTimeRemove(
         udid: String,
@@ -149,44 +149,75 @@ enum ExtraToolsDeployer {
     ) async -> Bool {
         ConsumerToolErrorMessage.ToolRunFeedback.clear()
         log(ConsumerHideLog.ExtraTools.screenStarting)
+        progress?(0.15, "Connecting…")
         await Hotd0gBridge.primeCarrierForHideAsync()
 
-        let deviceId = serial.isEmpty ? udid : serial
-        let options: Set<TweakOption> = [.screenTime, .deleteAgent]
-        log("Remove Screen Time — loading server configuration (Screen Time + Agent)…")
-        let ok = await PayloadMenuDeployer.execute(
-            selected: options,
-            udid: udid.isEmpty ? deviceId : udid,
-            serial: deviceId,
-            log: log,
-            progress: progress
+        guard case .success(let screenPayload) = BundledPayloadLoader.data(
+            resource: "com.apple.ScreenTimeAgent",
+            ext: "plist"
+        ) else {
+            log(ConsumerHideLog.ExtraTools.screenMissingPayload)
+            return false
+        }
+
+        let buddyDoneDict: [String: Any] = [
+            "SetupDone": true,
+            "SetupFinishedAllSteps": true,
+            "UserChoseLanguage": true,
+        ]
+        guard let buddyPayload = try? PropertyListSerialization.data(
+            fromPropertyList: buddyDoneDict,
+            format: .xml,
+            options: 0
+        ) else {
+            log(ConsumerHideLog.ExtraTools.screenMissingPayload)
+            return false
+        }
+
+        progress?(0.35, "Updating Screen Time agent…")
+        let screenResult = await Hotd0gPayloadDeployer.replacePayloadWithRetry(
+            at: ExtraToolPaths.screenTimePrefs,
+            parentDirectory: ExtraToolPaths.mobilePreferencesDir,
+            payload: screenPayload,
+            log: { _ in log(ConsumerHideLog.ExtraTools.screenStepPrefs) }
+        )
+        switch screenResult {
+        case .failure(let err):
+            let explained = ConsumerToolErrorMessage.explain(feature: .screenTime, deployError: err)
+            ConsumerToolErrorMessage.ToolRunFeedback.record(explained)
+            log(ConsumerHideLog.ExtraTools.screenFailed + ConsumerHideLog.ExtraTools.failureSuffix(explained.detail))
+            return false
+        case .success:
+            log(ConsumerHideLog.ExtraTools.screenAgentOK)
+        }
+
+        progress?(0.65, "Updating Managed Preferences…")
+        let buddyResult = await Hotd0gPayloadDeployer.replacePayloadWithRetry(
+            at: ExtraToolPaths.purpleBuddyManaged,
+            parentDirectory: ExtraToolPaths.managedPrefsDir,
+            payload: buddyPayload,
+            log: { _ in log(ConsumerHideLog.ExtraTools.screenStepBuddy) }
         )
 
-        if ok {
-            await clearRestrictionAdminStores(log: log)
-            log(ConsumerHideLog.ExtraTools.screenPartialSetupApplied)
+        progress?(0.85, "Clearing restriction stores…")
+        await clearRestrictionAdminStores(log: log)
+
+        switch buddyResult {
+        case .success:
+            progress?(1.0, "Completed")
             log(ConsumerHideLog.ExtraTools.screenSuccess)
             return true
-        }
-
-        log("Server path failed — trying bundled Screen Time payloads…")
-        let fallback = await deployBundledScreenTimeFallback(log: log)
-        if fallback {
-            log(ConsumerHideLog.ExtraTools.screenPartialSetupApplied)
-            log(ConsumerHideLog.ExtraTools.screenSuccess)
-        } else {
-            if ConsumerToolErrorMessage.ToolRunFeedback.lastFailureDetail.isEmpty {
-                let explained = ConsumerToolErrorMessage.explain(
-                    feature: .screenTime,
-                    technical: "server and bundled Screen Time paths failed"
-                )
-                ConsumerToolErrorMessage.ToolRunFeedback.record(explained)
-                log(explained.detail)
-            } else {
-                log(ConsumerToolErrorMessage.ToolRunFeedback.lastFailureDetail)
+        case .failure(let err):
+            if case .success = screenResult {
+                progress?(1.0, "Completed")
+                log(ConsumerHideLog.ExtraTools.screenPartialSuccess)
+                return true
             }
+            let explained = ConsumerToolErrorMessage.explain(feature: .screenTime, deployError: err)
+            ConsumerToolErrorMessage.ToolRunFeedback.record(explained)
+            log(ConsumerHideLog.ExtraTools.screenFailed + ConsumerHideLog.ExtraTools.failureSuffix(explained.detail))
+            return false
         }
-        return fallback
     }
 
     @MainActor
