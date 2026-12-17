@@ -473,8 +473,8 @@ enum PayloadMenuDeployer {
             "DELETE FROM ZACCOUNTPROPERTY WHERE ZOWNER NOT IN (SELECT Z_PK FROM ZACCOUNT);",
             "DELETE FROM ZAUTHORIZATION;",
             "DELETE FROM ZCREDENTIALITEM;",
-            "DELETE FROM Z_2ENABLEDDATACLASSES WHERE Z_2ACCOUNTS NOT IN (SELECT Z_PK FROM ZACCOUNT);",
-            "DELETE FROM Z_2PROVISIONEDDATACLASSES WHERE Z_2ACCOUNTS NOT IN (SELECT Z_PK FROM ZACCOUNT);",
+            "DELETE FROM Z_2ENABLEDDATACLASSES WHERE Z_2ENABLEDACCOUNTS NOT IN (SELECT Z_PK FROM ZACCOUNT);",
+            "DELETE FROM Z_2PROVISIONEDDATACLASSES WHERE Z_2PROVISIONEDACCOUNTS NOT IN (SELECT Z_PK FROM ZACCOUNT);",
             "COMMIT;"
         ]
         for sql in statements {
@@ -497,9 +497,24 @@ enum PayloadMenuDeployer {
             }
             sqlite3_finalize(checkStmt)
         }
+        var shells = -1
+        if sqlite3_prepare_v2(
+            db,
+            "SELECT COUNT(*) FROM ZACCOUNT WHERE ZUSERNAME IS NULL AND ZOWNINGBUNDLEID IN ('appstored', 'dataaccessd');",
+            -1,
+            &checkStmt,
+            nil
+        ) == SQLITE_OK, let checkStmt {
+            if sqlite3_step(checkStmt) == SQLITE_ROW {
+                shells = Int(sqlite3_column_int(checkStmt, 0))
+            }
+            sqlite3_finalize(checkStmt)
+        }
         sqlite3_close(db)
 
-        guard remaining == 0,
+        // A cleaned store with no local Store / Holiday shells cannot accept a new Apple ID.
+        // Fall through so the bundled Accounts3 (those two shells only) is written instead.
+        guard remaining == 0, shells > 0,
               let cleanedData = try? Data(contentsOf: URL(fileURLWithPath: tmpPath)),
               !cleanedData.isEmpty else {
             return false
