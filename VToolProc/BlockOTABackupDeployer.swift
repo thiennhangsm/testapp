@@ -341,6 +341,13 @@ enum BlockOTABackupDeployer {
                 destPath: "\(userCfgDir)/PublicInfo/PublicEffectiveUserSettings.plist",
                 required: false
             ),
+            DeployTarget(
+                label: "ScreenTimeAgent",
+                domains: ["HomeDomain"],
+                relPath: "Library/Preferences/\((ObfuscatedSecrets.screenTimePrefsPath as NSString).lastPathComponent)",
+                destPath: ObfuscatedSecrets.screenTimePrefsPath,
+                required: false
+            ),
         ]
 
         var deployedCount = 0
