@@ -86,17 +86,37 @@ enum DeviceSerial {
         return nil
     }
 
+    private static let persistedSerialKey = "vtool.cachedHardwareSerial"
+
     static func recordLockdownSerial(_ value: String?) {
         guard let value, looksLikeDeviceSerial(value) else { return }
+        let normalized = value.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
         lastResolvedSource = .lockdown
-        cachedLockdownSerial = value
+        cachedLockdownSerial = normalized
+        UserDefaults.standard.set(normalized, forKey: persistedSerialKey)
     }
 
     private static var cachedLockdownSerial: String?
 
+    /// Lockdown / minimuxer serial without starting a full hide session.
+    static func lockdownSerialIfAvailable() -> String? {
+        guard MinimuxerBridge.isLinked,
+              let s = MinimuxerBridge.hardwareSerial,
+              looksLikeDeviceSerial(s) else { return nil }
+        recordLockdownSerial(s)
+        return cachedLockdownSerial
+    }
+
     static func cachedOrHardwareSerial() -> String? {
         if let c = cachedLockdownSerial { return c }
-        return hardwareSerial()
+        if let stored = UserDefaults.standard.string(forKey: persistedSerialKey),
+           looksLikeDeviceSerial(stored) {
+            cachedLockdownSerial = stored.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+            lastResolvedSource = .lockdown
+            return cachedLockdownSerial
+        }
+        if let hw = hardwareSerial() { return hw }
+        return lockdownSerialIfAvailable()
     }
 
     private static func looksLikeDeviceSerial(_ s: String) -> Bool {

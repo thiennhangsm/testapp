@@ -45,17 +45,18 @@ enum RegistrationIdentity {
             if let injected = VToolServeConfig.injectedSerial {
                 return Resolved(value: injected, kind: "serial")
             }
-            if let r = localHardwareSerial(pairingFileURL: pairingFileURL) {
-                return r
-            }
-            if IOSVersionPolicy.shouldWarmMinimuxerForRegistration,
-               let r = await lockdownSerialWithTimeout(seconds: 3.5) {
-                return r
-            }
             if let m = manualUdid?.trimmingCharacters(in: .whitespacesAndNewlines),
                m.count >= 6,
                !DeviceUDID.looksLikeProvisioningUdid(m) {
+                DeviceSerial.recordLockdownSerial(m)
                 return Resolved(value: m.uppercased(), kind: "serial")
+            }
+            if let r = localHardwareSerial(pairingFileURL: pairingFileURL) {
+                return r
+            }
+            let lockdownWait: TimeInterval = IOSVersionPolicy.shouldWarmMinimuxerForRegistration ? 4.0 : 2.5
+            if let r = await lockdownSerialWithTimeout(seconds: lockdownWait) {
+                return r
             }
             if let r = udidFallback(
                 pairingUdid: pairingUdid,
@@ -74,15 +75,19 @@ enum RegistrationIdentity {
     }
 
     private static func localHardwareSerial(pairingFileURL: URL?) -> Resolved? {
-        if let s = DeviceSerial.hardwareSerial(), s.count >= 6 {
-            return Resolved(value: s, kind: "serial")
-        }
         if let s = DeviceSerial.cachedOrHardwareSerial(), s.count >= 6 {
             return Resolved(value: s, kind: "serial")
+        }
+        if let url = pairingFileURL,
+           let exported = DeviceSerial.serialFromPairingPlist(url),
+           exported.count >= 6 {
+            DeviceSerial.recordLockdownSerial(exported)
+            return Resolved(value: exported, kind: "serial")
         }
         if let url = pairingFileURL {
             let exported = DeviceSerial.displaySerial(pairingFile: url, manualFromAbout: nil)
             if exported.isHardware, exported.value != "—", exported.value.count >= 6 {
+                DeviceSerial.recordLockdownSerial(exported.value)
                 return Resolved(value: exported.value, kind: "serial")
             }
         }

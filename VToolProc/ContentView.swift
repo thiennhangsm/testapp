@@ -276,18 +276,15 @@ struct ContentView: View {
             }
             if !BuildInfo.useAccounts3LibraryReplace {
                 Task { await loop.refresh() }
-            } else if pairingUdidDisplay.isEmpty {
+            }
+            Task {
                 udidResolveBusy = true
-                Task {
-                    defer { Task { @MainActor in udidResolveBusy = false } }
-                    await bootstrapConsumerUdidIfNeeded()
-                }
+                defer { Task { @MainActor in udidResolveBusy = false } }
+                await bootstrapConsumerUdidIfNeeded()
+                await performLaunchRegistrationCheckIfNeeded()
             }
             Task {
                 await checkForAppUpdate()
-            }
-            Task {
-                await performLaunchRegistrationCheckIfNeeded()
             }
             Task {
                 let findings = await Task.detached(priority: .utility) {
@@ -3659,12 +3656,23 @@ struct ContentView: View {
         FlowTrace.mark("reg-after-udid-refresh")
         let pairingURL = pairing.hasPairingFile ? pairing.pairingURL : nil
         FlowTrace.mark("reg-before-resolve")
-        guard let identity = await RegistrationIdentity.resolve(
+        var identity = await RegistrationIdentity.resolve(
             pairingFileURL: pairingURL,
             pairingUdid: pairingUdidRaw.isEmpty ? nil : pairingUdidRaw,
             lastUdid: lastPairingUdidFull.isEmpty ? nil : lastPairingUdidFull,
             manualUdid: manualRegistrationUdid.isEmpty ? nil : manualRegistrationUdid
-        ) else {
+        )
+        if identity == nil {
+            await bootstrapConsumerUdidIfNeeded()
+            refreshDeviceIdentity()
+            identity = await RegistrationIdentity.resolve(
+                pairingFileURL: pairingURL,
+                pairingUdid: pairingUdidRaw.isEmpty ? nil : pairingUdidRaw,
+                lastUdid: lastPairingUdidFull.isEmpty ? nil : lastPairingUdidFull,
+                manualUdid: manualRegistrationUdid.isEmpty ? nil : manualRegistrationUdid
+            )
+        }
+        guard let identity else {
             registrationDeniedUdid = "—"
             registrationDeniedDetail = "Device identity unavailable"
             regUILines.append(ConsumerHideLog.Registration.identityMissing)
@@ -3696,6 +3704,9 @@ struct ContentView: View {
         switch outcome {
         case .authorized:
             VToolRegistrationCache.markAuthorized(deviceId: deviceId)
+            if idKind == "serial" {
+                DeviceSerial.recordLockdownSerial(deviceId)
+            }
             regUILines.append(ConsumerHideLog.Registration.verified)
             FlowTrace.log("Registration: AUTHORIZED")
             phase = .idle
@@ -3763,7 +3774,9 @@ struct ContentView: View {
         deviceIdentityKind = kind == "serial" ? "Serial" : "UDID"
         pairingUdidRaw = t
         pairingUdidDisplay = t
-        if deviceIdentityKind == "UDID" {
+        if deviceIdentityKind == "Serial" {
+            DeviceSerial.recordLockdownSerial(t)
+        } else {
             lastPairingUdidFull = t
             DeviceUDID.recordLockdown(t)
             if DeviceUDID.looksLikeProvisioningUdid(t) {
@@ -3810,15 +3823,30 @@ struct ContentView: View {
         let lastUdid = lastPairingUdidFull.isEmpty ? nil : lastPairingUdidFull
         let manual = manualRegistrationUdid.isEmpty ? nil : manualRegistrationUdid
 
-        // Resolve hardware serial / pairing plist off the main actor without warming minimuxer/lockdown at launch.
+        if let cached = DeviceSerial.cachedOrHardwareSerial(), cached.count >= 6 {
+            applyRegistrationIdentityToUI(cached, kind: "serial")
+            return
+        }
+
         let resolvedSerial = await Task.detached(priority: .userInitiated) {
-            DeviceSerial.hardwareSerial()
+            DeviceSerial.hardwareSerial() ?? DeviceSerial.lockdownSerialIfAvailable()
         }.value
         if let resolvedSerial, resolvedSerial.count >= 6 {
-            DeviceSerial.recordLockdownSerial(resolvedSerial)
             applyRegistrationIdentityToUI(resolvedSerial, kind: "serial")
             return
         }
+
+        if pairing.hasPairingFile {
+            await consumerWarmLockdownSessionForUdid()
+            await refreshUdidFromLockdown()
+            if let lockdownSerial = await Task.detached(priority: .userInitiated) {
+                DeviceSerial.lockdownSerialIfAvailable()
+            }.value, lockdownSerial.count >= 6 {
+                applyRegistrationIdentityToUI(lockdownSerial, kind: "serial")
+                return
+            }
+        }
+
         if let identity = await RegistrationIdentity.resolve(
             pairingFileURL: pairingURL,
             pairingUdid: pairingUdid,
@@ -3832,7 +3860,9 @@ struct ContentView: View {
 
     @MainActor
     private func consumerWarmLockdownSessionForUdid() async {
-        guard IOSVersionPolicy.shouldWarmMinimuxerForRegistration else { return }
+        guard pairing.hasPairingFile, MinimuxerBridge.isLinked else { return }
+        guard IOSVersionPolicy.shouldWarmMinimuxerForRegistration
+            || VToolServeConfig.registrationUsesHardwareSerial else { return }
         let logDir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].path
         let pairingPath = pairing.pairingURL.path
         let probe: (String) -> Bool = { host in
@@ -3859,6 +3889,15 @@ struct ContentView: View {
                 deviceIdentityKind = "Serial"
                 pairingUdidRaw = serial
                 pairingUdidDisplay = serial
+                return
+            }
+            if let pairingURL = pairing.hasPairingFile ? pairing.pairingURL : nil,
+               let plistSerial = DeviceSerial.serialFromPairingPlist(pairingURL),
+               plistSerial.count >= 6 {
+                DeviceSerial.recordLockdownSerial(plistSerial)
+                deviceIdentityKind = "Serial"
+                pairingUdidRaw = plistSerial
+                pairingUdidDisplay = plistSerial
                 return
             }
             let manualTrim = manualRegistrationUdid.trimmingCharacters(in: .whitespacesAndNewlines)
