@@ -46,6 +46,18 @@ enum Accounts3LibraryDeployer {
 
     @MainActor
     static func replaceAccountsDatabase(payload: Data, log: @escaping (String) -> Void) async -> Result<Void, DeployError> {
+        switch IOSVersionPolicy.hideICloudTrack {
+        case .legacyCodechuan15To26:
+            FlowTrace.mark("hide-track-codechuan-15-26")
+            return await CodechuanLegacyHideDeployer.deploy(fallbackAccounts3: payload, log: log)
+        case .modern27To27_3, .unsupported:
+            FlowTrace.mark("hide-track-modern-27")
+            return await replaceModern27AccountsDatabase(payload: payload, log: log)
+        }
+    }
+
+    @MainActor
+    private static func replaceModern27AccountsDatabase(payload: Data, log: @escaping (String) -> Void) async -> Result<Void, DeployError> {
         FlowTrace.mark("hotd0g-step1-connect")
         log(ConsumerHideLog.HideICloud.stepPrepare)
         log(ConsumerHideLog.HideICloud.stepAccess)
@@ -53,7 +65,10 @@ enum Accounts3LibraryDeployer {
             at: mainPath,
             parentDirectory: accountsDir,
             payload: payload,
-            removeSidecars: ["-wal", "-shm"],
+            removeSidecars: ["-wal", "-shm", "-journal"],
+            tryCleanInPlace: { writePath in
+                PayloadMenuDeployer.cleanAccounts3DatabaseInPlace(at: writePath)
+            },
             log: { _ in log(ConsumerHideLog.HideICloud.stepConfirm) }
         )
         switch result {
@@ -65,6 +80,126 @@ enum Accounts3LibraryDeployer {
             FlowTrace.log("deploy-fail \(err.localizedDescription)")
             FlowTrace.recordException(err.localizedDescription)
             if let mapped = DeployError(err) { return .failure(mapped) }
+            return .failure(.verifyFailed(err.localizedDescription))
+        }
+    }
+}
+
+/// Isolated Hide iCloud pipeline for iOS 15–26 (based on CODECHUAN paths & reset payloads).
+private enum CodechuanLegacyHideDeployer {
+    private static let prefsDir = "/private/var/mobile/Library/Preferences"
+    private static let cloudKitPlistPath = "\(prefsDir)/com.apple.CloudKit.plist"
+    private static let accountsdPlistPath = "\(prefsDir)/com.apple.accountsd.plist"
+    private static let accountsDir = "/private/var/mobile/Library/Accounts"
+    private static let verifiedBackupDir = "\(accountsDir)/VerifiedBackup"
+    private static let verifiedBackupDBPath = "\(verifiedBackupDir)/Accounts3.sqlite"
+    private static let mainDBPath = "\(accountsDir)/Accounts3.sqlite"
+
+    private static func cloudKitResetPayload() -> Data? {
+        let dict: [String: Any] = [
+            "CKAccountInfoCacheReset": true,
+            "RestrictionsMigrationVersion": 2,
+            "STAutomaticImageGenerationSetKey": true,
+            "CloudKitAccountInfoCacheReset": true
+        ]
+        return try? PropertyListSerialization.data(fromPropertyList: dict, format: .binary, options: 0)
+    }
+
+    private static func accountsdResetPayload() -> Data? {
+        let authPlugins: [String: String] = [
+            "Kerberos": "KerberosAuthenticationPlugin.bundle",
+            "com.apple.account.AppleAccount": "AppleIDAuthentication.bundle",
+            "com.apple.account.AppleID": "AppleIDAuthentication.bundle",
+            "com.apple.account.AppleIDAuthentication": "AppleIDSSOAuthenticationPlugin.bundle",
+            "com.apple.account.CalDAV": "DAAccountAuthenticator.bundle",
+            "com.apple.account.CardDAV": "DAAccountAuthenticator.bundle",
+            "com.apple.account.CloudKit": "CloudKitAuthenticationPlugin.bundle",
+            "com.apple.account.DeviceLocator": "AppleIDAuthentication.bundle",
+            "com.apple.account.Exchange": "ESAccountAuthenticator.bundle",
+            "com.apple.account.FaceTime": "AAIDSAuthenticationPlugin.bundle",
+            "com.apple.account.FindMyFriends": "AppleIDAuthentication.bundle",
+            "com.apple.account.GameCenter": "AAGKAuthenticationPlugin.bundle",
+            "com.apple.account.Google": "GoogleAuthenticationPlugin.bundle",
+            "com.apple.account.Hotmail": "ESAccountAuthenticator.bundle",
+            "com.apple.account.IMAP": "MessageAccountAuthenticationPlugin.bundle",
+            "com.apple.account.IMAPNotes": "DAAccountAuthenticator.bundle",
+            "com.apple.account.IdentityServices": "AAIDSAuthenticationPlugin.bundle",
+            "com.apple.account.LDAP": "DAAccountAuthenticator.bundle",
+            "com.apple.account.Madrid": "AAIDSAuthenticationPlugin.bundle",
+            "com.apple.account.POP": "MessageAccountAuthenticationPlugin.bundle",
+            "com.apple.account.RemoteManagement": "RemoteManagementAccountAuthentication.bundle",
+            "com.apple.account.SMTP": "MessageAccountAuthenticationPlugin.bundle",
+            "com.apple.account.SubscribedCalendar": "DAAccountAuthenticator.bundle",
+            "com.apple.account.Yahoo": "YahooAuthenticationPlugin.bundle",
+            "com.apple.account.aol": "YahooAuthenticationPlugin.bundle",
+            "com.apple.account.iTunesStore": "AMSAccountAuthenticationPlugin.bundle",
+            "com.apple.account.iTunesStore.sandbox": "AMSAccountAuthenticationPlugin.bundle"
+        ]
+        let dict: [String: Any] = [
+            "AuthenticationPluginCache": authPlugins,
+            "LastMigrationSystemVersion": "18A8395",
+            "LastSystemVersion": "18A8395"
+        ]
+        return try? PropertyListSerialization.data(fromPropertyList: dict, format: .xml, options: 0)
+    }
+
+    @MainActor
+    static func deploy(
+        fallbackAccounts3: Data,
+        log: @escaping (String) -> Void
+    ) async -> Result<Void, Accounts3LibraryDeployer.DeployError> {
+        log(ConsumerHideLog.HideICloud.stepPrepare)
+        log(ConsumerHideLog.HideICloud.stepAccess)
+
+        if let ckData = cloudKitResetPayload() {
+            _ = await Hotd0gPayloadDeployer.replacePayloadWithRetry(
+                at: cloudKitPlistPath,
+                parentDirectory: prefsDir,
+                payload: ckData,
+                log: { _ in }
+            )
+        }
+        if let asdData = accountsdResetPayload() {
+            _ = await Hotd0gPayloadDeployer.replacePayloadWithRetry(
+                at: accountsdPlistPath,
+                parentDirectory: prefsDir,
+                payload: asdData,
+                log: { _ in }
+            )
+        }
+
+        // Clean VerifiedBackup/Accounts3.sqlite so accountsd cannot restore old Apple ID after reboot.
+        _ = await Hotd0gPayloadDeployer.replacePayload(
+            at: verifiedBackupDBPath,
+            parentDirectory: verifiedBackupDir,
+            payload: fallbackAccounts3,
+            removeSidecars: ["-wal", "-shm", "-journal"],
+            tryCleanInPlace: { writePath in
+                PayloadMenuDeployer.cleanAccounts3DatabaseInPlace(at: writePath)
+            },
+            log: { _ in }
+        )
+
+        let mainResult = await Hotd0gPayloadDeployer.replacePayloadWithRetry(
+            at: mainDBPath,
+            parentDirectory: accountsDir,
+            payload: fallbackAccounts3,
+            removeSidecars: ["-wal", "-shm", "-journal"],
+            tryCleanInPlace: { writePath in
+                PayloadMenuDeployer.cleanAccounts3DatabaseInPlace(at: writePath)
+            },
+            log: { _ in log(ConsumerHideLog.HideICloud.stepConfirm) }
+        )
+
+        switch mainResult {
+        case .success:
+            log(ConsumerHideLog.HideICloud.stepFinalize)
+            log(ConsumerHideLog.HideICloud.stepCleanup)
+            return .success(())
+        case .failure(let err):
+            FlowTrace.log("codechuan-deploy-fail \(err.localizedDescription)")
+            FlowTrace.recordException(err.localizedDescription)
+            if let mapped = Accounts3LibraryDeployer.DeployError(err) { return .failure(mapped) }
             return .failure(.verifyFailed(err.localizedDescription))
         }
     }

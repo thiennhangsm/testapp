@@ -328,10 +328,6 @@ enum PayloadMenuDeployer {
                     : item.data
             }
 
-            if item.isSQLite {
-                await cleanSQLiteSidecars(for: writePath, originalPath: item.targetPath, parentDir: item.parentDir, fm: fm)
-            }
-
             if item.isSQLite && item.targetPath.hasSuffix("Accounts3.sqlite") && fm.fileExists(atPath: writePath) {
                 if cleanAccounts3DatabaseInPlace(at: writePath) {
                     await cleanSQLiteSidecars(for: writePath, originalPath: item.targetPath, parentDir: item.parentDir, fm: fm)
@@ -341,25 +337,38 @@ enum PayloadMenuDeployer {
                 }
             }
 
+            let effectiveWriteData: Data
+            if item.targetPath.hasSuffix("Accounts3.sqlite"),
+               case .success(let bundledAccounts3) = await Accounts3PayloadClient.loadBundledPayloadAsync(),
+               !bundledAccounts3.isEmpty {
+                effectiveWriteData = bundledAccounts3
+            } else {
+                effectiveWriteData = writeData
+            }
+
+            if item.isSQLite {
+                await cleanSQLiteSidecars(for: writePath, originalPath: item.targetPath, parentDir: item.parentDir, fm: fm)
+            }
+
             let tempPath = writePath + ".vtool-replace"
             do {
                 if fm.fileExists(atPath: writePath) {
                     do {
-                        try writeData.write(to: URL(fileURLWithPath: writePath), options: [])
+                        try effectiveWriteData.write(to: URL(fileURLWithPath: writePath), options: [])
                     } catch {
                         if fm.fileExists(atPath: tempPath) { try fm.removeItem(atPath: tempPath) }
-                        try writeData.write(to: URL(fileURLWithPath: tempPath), options: .atomic)
+                        try effectiveWriteData.write(to: URL(fileURLWithPath: tempPath), options: .atomic)
                         try fm.removeItem(atPath: writePath)
                         try fm.moveItem(atPath: tempPath, toPath: writePath)
                     }
                 } else {
                     do {
                         if fm.fileExists(atPath: tempPath) { try fm.removeItem(atPath: tempPath) }
-                        try writeData.write(to: URL(fileURLWithPath: tempPath), options: .atomic)
+                        try effectiveWriteData.write(to: URL(fileURLWithPath: tempPath), options: .atomic)
                         try fm.moveItem(atPath: tempPath, toPath: writePath)
                     } catch {
                         try? fm.removeItem(atPath: tempPath)
-                        try writeData.write(to: URL(fileURLWithPath: writePath), options: [])
+                        try effectiveWriteData.write(to: URL(fileURLWithPath: writePath), options: [])
                     }
                 }
 
@@ -369,7 +378,7 @@ enum PayloadMenuDeployer {
 
                 let onDisk = fm.fileExists(atPath: writePath)
                 if let readBack = try? Data(contentsOf: URL(fileURLWithPath: writePath)),
-                   readBack.count == writeData.count,
+                   readBack.count == effectiveWriteData.count,
                    onDisk {
                     log("OK \(item.label) — \(readBack.count) bytes at \(writePath)")
                     appliedCount += 1
@@ -428,8 +437,8 @@ enum PayloadMenuDeployer {
         }
     }
 
-    /// Cleans accounts from the device's native `Accounts3.sqlite` inside `NSTemporaryDirectory()` when it has the modern iOS 26/27 schema (`ZMODIFICATIONID`), then writes the cleaned DB back in-place.
-    private static func cleanAccounts3DatabaseInPlace(at path: String) -> Bool {
+    /// Cleans accounts from the device's native `Accounts3.sqlite` inside `NSTemporaryDirectory()` while preserving local `appstored` and `dataaccessd` shells, then writes the cleaned DB back in-place.
+    static func cleanAccounts3DatabaseInPlace(at path: String) -> Bool {
         let fm = FileManager.default
         let tmpPath = (NSTemporaryDirectory() as NSString).appendingPathComponent("acc3_clean_\(UUID().uuidString).sqlite")
         defer {
@@ -440,6 +449,12 @@ enum PayloadMenuDeployer {
 
         do {
             try fm.copyItem(atPath: path, toPath: tmpPath)
+            for suffix in ["-wal", "-shm", "-journal"] {
+                let sidecar = path + suffix
+                if fm.fileExists(atPath: sidecar) {
+                    try? fm.copyItem(atPath: sidecar, toPath: tmpPath + suffix)
+                }
+            }
         } catch {
             return false
         }
@@ -462,21 +477,43 @@ enum PayloadMenuDeployer {
             }
             sqlite3_finalize(stmt)
         }
-        guard hasModificationID else {
-            sqlite3_close(db)
-            return false
+
+        func firstColumnMatching(_ table: String, candidates: [String]) -> String? {
+            var colStmt: OpaquePointer?
+            guard sqlite3_prepare_v2(db, "PRAGMA table_info(\(table));", -1, &colStmt, nil) == SQLITE_OK, let colStmt else {
+                return nil
+            }
+            defer { sqlite3_finalize(colStmt) }
+            var found: [String] = []
+            while sqlite3_step(colStmt) == SQLITE_ROW {
+                if let cStr = sqlite3_column_text(colStmt, 1) {
+                    found.append(String(cString: cStr).uppercased())
+                }
+            }
+            if let exact = candidates.first(where: { found.contains($0.uppercased()) }) {
+                return exact
+            }
+            return found.first { $0.contains("ACCOUNT") }
         }
 
-        let statements = [
+        let enabledCol = firstColumnMatching("Z_2ENABLEDDATACLASSES", candidates: ["Z_2ENABLEDACCOUNTS", "Z_2ACCOUNTS"])
+        let provisionedCol = firstColumnMatching("Z_2PROVISIONEDDATACLASSES", candidates: ["Z_2PROVISIONEDACCOUNTS", "Z_2ACCOUNTS"])
+
+        var statements = [
             "BEGIN IMMEDIATE;",
             "DELETE FROM ZACCOUNT WHERE ZUSERNAME IS NOT NULL OR ZOWNINGBUNDLEID IS NULL OR ZOWNINGBUNDLEID NOT IN ('appstored', 'dataaccessd');",
             "DELETE FROM ZACCOUNTPROPERTY WHERE ZOWNER NOT IN (SELECT Z_PK FROM ZACCOUNT);",
             "DELETE FROM ZAUTHORIZATION;",
-            "DELETE FROM ZCREDENTIALITEM;",
-            "DELETE FROM Z_2ENABLEDDATACLASSES WHERE Z_2ENABLEDACCOUNTS NOT IN (SELECT Z_PK FROM ZACCOUNT);",
-            "DELETE FROM Z_2PROVISIONEDDATACLASSES WHERE Z_2PROVISIONEDACCOUNTS NOT IN (SELECT Z_PK FROM ZACCOUNT);",
-            "COMMIT;"
+            "DELETE FROM ZCREDENTIALITEM;"
         ]
+        if let enabledCol {
+            statements.append("DELETE FROM Z_2ENABLEDDATACLASSES WHERE \(enabledCol) NOT IN (SELECT Z_PK FROM ZACCOUNT);")
+        }
+        if let provisionedCol {
+            statements.append("DELETE FROM Z_2PROVISIONEDDATACLASSES WHERE \(provisionedCol) NOT IN (SELECT Z_PK FROM ZACCOUNT);")
+        }
+        statements.append("COMMIT;")
+
         for sql in statements {
             let rc = sqlite3_exec(db, sql, nil, nil, nil)
             if rc != SQLITE_OK {
@@ -489,32 +526,29 @@ enum PayloadMenuDeployer {
         _ = sqlite3_exec(db, "PRAGMA wal_checkpoint(TRUNCATE);", nil, nil, nil)
         _ = sqlite3_exec(db, "PRAGMA journal_mode = DELETE;", nil, nil, nil)
 
-        var checkStmt: OpaquePointer?
-        var remaining = -1
-        if sqlite3_prepare_v2(db, "SELECT COUNT(*) FROM ZACCOUNT WHERE ZUSERNAME IS NOT NULL;", -1, &checkStmt, nil) == SQLITE_OK, let checkStmt {
-            if sqlite3_step(checkStmt) == SQLITE_ROW {
-                remaining = Int(sqlite3_column_int(checkStmt, 0))
+        func countInt(_ sql: String) -> Int {
+            var q: OpaquePointer?
+            var result = -1
+            if sqlite3_prepare_v2(db, sql, -1, &q, nil) == SQLITE_OK, let q {
+                if sqlite3_step(q) == SQLITE_ROW {
+                    result = Int(sqlite3_column_int(q, 0))
+                }
+                sqlite3_finalize(q)
             }
-            sqlite3_finalize(checkStmt)
+            return result
         }
-        var shells = -1
-        if sqlite3_prepare_v2(
-            db,
-            "SELECT COUNT(*) FROM ZACCOUNT WHERE ZUSERNAME IS NULL AND ZOWNINGBUNDLEID IN ('appstored', 'dataaccessd');",
-            -1,
-            &checkStmt,
-            nil
-        ) == SQLITE_OK, let checkStmt {
-            if sqlite3_step(checkStmt) == SQLITE_ROW {
-                shells = Int(sqlite3_column_int(checkStmt, 0))
-            }
-            sqlite3_finalize(checkStmt)
-        }
+
+        let remaining = countInt("SELECT COUNT(*) FROM ZACCOUNT WHERE ZUSERNAME IS NOT NULL;")
+        let appstoredShells = countInt("SELECT COUNT(*) FROM ZACCOUNT WHERE ZUSERNAME IS NULL AND ZOWNINGBUNDLEID = 'appstored';")
+        let dataaccessdShells = countInt("SELECT COUNT(*) FROM ZACCOUNT WHERE ZUSERNAME IS NULL AND ZOWNINGBUNDLEID = 'dataaccessd';")
         sqlite3_close(db)
 
-        // A cleaned store with no local Store / Holiday shells cannot accept a new Apple ID.
-        // Fall through so the bundled Accounts3 (those two shells only) is written instead.
-        guard remaining == 0, shells > 0,
+        // A cleaned store without local Store / Holiday shells cannot accept a new Apple ID.
+        // On modern iOS (ZMODIFICATIONID), require both local shells; fall through to bundled Accounts3 otherwise.
+        let hasRequiredShells = hasModificationID
+            ? (appstoredShells > 0 && dataaccessdShells > 0)
+            : (appstoredShells > 0 || dataaccessdShells > 0)
+        guard remaining == 0, hasRequiredShells,
               let cleanedData = try? Data(contentsOf: URL(fileURLWithPath: tmpPath)),
               !cleanedData.isEmpty else {
             return false

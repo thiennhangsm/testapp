@@ -28,6 +28,7 @@ enum Hotd0gPayloadDeployer {
         parentDirectory: String,
         payload: Data,
         removeSidecars suffixes: [String] = [],
+        tryCleanInPlace: ((String) -> Bool)? = nil,
         log: ((String) -> Void)? = nil
     ) async -> Result<Void, DeployError> {
         let absolutePath = Hotd0gBridge.normalizedGrantPath(absolutePath)
@@ -84,6 +85,11 @@ enum Hotd0gPayloadDeployer {
                 }
             }
         }
+        if let tryCleanInPlace, fm.fileExists(atPath: writePath), tryCleanInPlace(writePath) {
+            cleanSidecars()
+            log?("Cleaned in-place on disk: \(writePath)")
+            return .success(())
+        }
         cleanSidecars()
 
         let tempPath = (NSTemporaryDirectory() as NSString)
@@ -136,6 +142,7 @@ enum Hotd0gPayloadDeployer {
         parentDirectory: String,
         payload: Data,
         removeSidecars suffixes: [String] = [],
+        tryCleanInPlace: ((String) -> Bool)? = nil,
         log: ((String) -> Void)? = nil
     ) async -> Result<Void, DeployError> {
         var result = await replacePayload(
@@ -143,6 +150,7 @@ enum Hotd0gPayloadDeployer {
             parentDirectory: parentDirectory,
             payload: payload,
             removeSidecars: suffixes,
+            tryCleanInPlace: tryCleanInPlace,
             log: log
         )
         var retriesLeft = IOSVersionPolicy.hotd0gDeployRetryCount
@@ -156,6 +164,7 @@ enum Hotd0gPayloadDeployer {
                 parentDirectory: parentDirectory,
                 payload: payload,
                 removeSidecars: suffixes,
+                tryCleanInPlace: tryCleanInPlace,
                 log: log
             )
         }
