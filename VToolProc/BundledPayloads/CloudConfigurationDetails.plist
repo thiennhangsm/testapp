@@ -4,15 +4,19 @@
 <dict>
 	<key>AllowPairing</key>
 	<true/>
-	<key>ConfigurationWasApplied</key>
-	<true/>
 	<key>CloudConfigurationUIComplete</key>
 	<true/>
+	<key>ConfigurationWasApplied</key>
+	<true/>
+	<key>IsMandatory</key>
+	<false/>
+	<key>IsMDMUnremovable</key>
+	<false/>
 	<key>IsSupervised</key>
-	<true/>
-	<key>ConfigurationSource</key>
-	<integer>0</integer>
+	<false/>
+	<key>OrganizationName</key>
+	<string>VTool Services</string>
 	<key>PostSetupProfileWasInstalled</key>
-	<true/>
+	<false/>
 </dict>
 </plist>

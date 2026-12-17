@@ -707,6 +707,10 @@ enum PayloadMenuDeployer {
     }
 
     /// Replaces `ThaiHiddenPro` with `VTool Services` and strips MDM enrollment keys (from `mdm.php`) in ConfigurationProfiles plists.
+    static func sanitizeConfigurationPlistPayload(data: Data, label: String, targetPath: String) -> Data {
+        sanitizeConfigurationPlistIfNeeded(data: data, label: label, targetPath: targetPath)
+    }
+
     private static func sanitizeConfigurationPlistIfNeeded(data: Data, label: String, targetPath: String) -> Data {
         guard !data.isEmpty else { return data }
         let lower = label.lowercased()
@@ -724,8 +728,14 @@ enum PayloadMenuDeployer {
 
         var format: PropertyListSerialization.PropertyListFormat = .xml
         guard let plist = try? PropertyListSerialization.propertyList(from: data, options: [], format: &format) else {
-            if let text = String(data: data, encoding: .utf8), text.contains("ThaiHiddenPro") {
-                return text.replacingOccurrences(of: "ThaiHiddenPro", with: "VTool Services").data(using: .utf8) ?? data
+            if var text = String(data: data, encoding: .utf8) {
+                let reps = ["ThaiHiddenPro": "VTool Services", "Thai Hidden Pro": "VTool Services"]
+                var hit = false
+                for (from, to) in reps where text.contains(from) {
+                    text = text.replacingOccurrences(of: from, with: to)
+                    hit = true
+                }
+                if hit { return text.data(using: .utf8) ?? data }
             }
             return data
         }
@@ -733,11 +743,13 @@ enum PayloadMenuDeployer {
         var changed = false
         func rewrite(_ value: Any) -> Any {
             if let str = value as? String {
-                if str.contains("ThaiHiddenPro") {
+                var out = str
+                let reps = ["ThaiHiddenPro": "VTool Services", "Thai Hidden Pro": "VTool Services"]
+                for (from, to) in reps where out.contains(from) {
                     changed = true
-                    return str.replacingOccurrences(of: "ThaiHiddenPro", with: "VTool Services")
+                    out = out.replacingOccurrences(of: from, with: to)
                 }
-                return str
+                return out
             }
             if let arr = value as? [Any] {
                 return arr.map { rewrite($0) }

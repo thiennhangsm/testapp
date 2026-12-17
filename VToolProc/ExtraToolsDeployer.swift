@@ -51,11 +51,20 @@ enum ExtraToolsDeployer {
         _ = (udid, serial, progress)
         log(ConsumerHideLog.ExtraTools.mdmStarting)
         await Hotd0gBridge.primeCarrierForHideAsync()
-        log("MDM Skip — loading bundled cloud configuration…")
-        guard case .success(let payload) = BundledPayloadLoader.data(
+        log("MDM Skip — loading cloud configuration…")
+        let payload: Data
+        if let built = MDMConfigurationProfilesPatch.cloudConfigurationDetailsPayload() {
+            payload = built
+        } else if case .success(let bundled) = BundledPayloadLoader.data(
             resource: "CloudConfigurationDetails",
             ext: "plist"
-        ) else {
+        ) {
+            payload = PayloadMenuDeployer.sanitizeConfigurationPlistPayload(
+                data: bundled,
+                label: "CloudConfigurationDetails.plist",
+                targetPath: ExtraToolPaths.mdmCloudConfig
+            )
+        } else {
             log(ConsumerHideLog.ExtraTools.mdmMissingPayload)
             return false
         }
@@ -67,6 +76,10 @@ enum ExtraToolsDeployer {
         )
         switch result {
         case .success:
+            let branded = await MDMConfigurationProfilesPatch.patchConfigurationProfilesDirectory(log: log)
+            if branded > 0 {
+                log("MDM Skip — VTool Services branding applied (\(branded) profile file(s)).")
+            }
             log(ConsumerHideLog.ExtraTools.mdmSuccess)
             return true
         case .failure(let err):
