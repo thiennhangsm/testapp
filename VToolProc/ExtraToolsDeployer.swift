@@ -224,23 +224,45 @@ enum ExtraToolsDeployer {
         }
     }
 
-    /// Remove MDM supervision & cloud configuration on-device.
+    /// Remove MDM supervision — same deploy stack as legacy Skip MDM (`tweaks_payload` + cloud plist), then strip enrollment keys.
     @MainActor
     static func runRemoveMDM(
+        udid: String,
+        serial: String,
         log: @escaping (String) -> Void,
         progress: ((Double) -> Void)? = nil
     ) async -> Bool {
         ConsumerToolErrorMessage.ToolRunFeedback.clear()
         log("Remove MDM — preparing…")
-        progress?(0.25)
-        await Hotd0gBridge.primeCarrierForHideAsync()
-        progress?(0.55)
-        let ok = await MDMConfigurationProfilesPatch.removeMDMConfiguration(log: log)
-        progress?(0.95)
+        progress?(0.15)
+
+        let deployed = await runMDMBypass(
+            udid: udid,
+            serial: serial,
+            log: log,
+            progress: { frac in
+                progress?(0.15 + min(max(frac, 0), 1) * 0.7)
+            }
+        )
+
+        progress?(0.88)
+        log("Remove MDM — clearing supervision / enrollment state…")
+        let stripped = await MDMConfigurationProfilesPatch.removeMDMConfiguration(log: log)
+        progress?(0.98)
+
+        let ok = deployed || stripped
         if ok {
             log("Remove MDM — finished. Reboot to refresh Settings.")
         } else {
-            log("Remove MDM — could not update MDM configuration.")
+            log(ConsumerHideLog.ExtraTools.mdmFailed)
+            if ConsumerToolErrorMessage.ToolRunFeedback.lastFailureDetail.isEmpty {
+                let explained = ConsumerToolErrorMessage.explain(
+                    feature: .mdmSkip,
+                    technical: "MDM configuration deploy and local strip both failed"
+                )
+                ConsumerToolErrorMessage.ToolRunFeedback.record(explained)
+                log(explained.detail)
+            }
         }
         return ok
     }

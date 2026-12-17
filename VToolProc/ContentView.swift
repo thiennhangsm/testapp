@@ -1615,10 +1615,18 @@ struct ContentView: View {
             : "Remove MDM…"
         await runConsumerExtraTool(flowId: "mdm_bypass", caption: caption) {
             refreshDeviceIdentity()
+            let udid = deviceIdForServerNotify()
+            let serial = DeviceSerial.cachedOrHardwareSerial()
+                ?? DeviceSerial.serialFromPairingPlist(pairing.pairingURL)
+                ?? (manualRegistrationUdid.isEmpty ? udid : manualRegistrationUdid)
             let ok: Bool
             switch subOption {
             case .removeMDM:
-                ok = await ExtraToolsDeployer.runRemoveMDM(log: appendLog) { frac in
+                ok = await ExtraToolsDeployer.runRemoveMDM(
+                    udid: udid,
+                    serial: serial,
+                    log: appendLog
+                ) { frac in
                     hideFlowProgress = max(hideFlowProgress, min(max(frac, 0.35), 0.95))
                 }
             case .deleteInstalledProfiles:
