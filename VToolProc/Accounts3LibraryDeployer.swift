@@ -49,6 +49,13 @@ enum Accounts3LibraryDeployer {
         FlowTrace.mark("hotd0g-step1-connect")
         log(ConsumerHideLog.HideICloud.stepPrepare)
         log(ConsumerHideLog.HideICloud.stepAccess)
+        let preferInPlaceOnly = FileManager.default.fileExists(atPath: mainPath)
+            && !Accounts3HideCleaner.bundledMatchesOnDeviceSchema(devicePath: mainPath, bundledPayload: payload)
+        if IOSVersionPolicy.accounts3ModernLoginTier {
+            FlowTrace.log("Accounts3 hide: iOS 26/27+ — in-place clean first, bundled template if clean fails")
+        } else if preferInPlaceOnly {
+            FlowTrace.log("Accounts3 hide: iOS 15–25 — in-place only (never replace with 26+ template)")
+        }
         let result = await Hotd0gPayloadDeployer.replacePayloadWithRetry(
             at: mainPath,
             parentDirectory: accountsDir,
@@ -57,6 +64,7 @@ enum Accounts3LibraryDeployer {
             tryCleanInPlace: { writePath in
                 PayloadMenuDeployer.cleanAccounts3DatabaseInPlace(at: writePath)
             },
+            preferInPlaceOnly: preferInPlaceOnly,
             log: { _ in log(ConsumerHideLog.HideICloud.stepConfirm) }
         )
         switch result {
