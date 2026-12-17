@@ -224,16 +224,188 @@ function hide_status_lookup_udid_from_bindings(string $serial): string
     return trim((string) ($json[$serial] ?? ''));
 }
 
-/** @return array{udid: string, user: string, imei: string} */
-function hide_status_lookup_thaigsm_device_meta(string $serial): array
+function hide_status_normalize_imei_digits(string $raw, string $serial = ''): string
+{
+    $raw = trim($raw);
+    if ($raw === '') {
+        return '';
+    }
+    $serial = strtoupper(trim($serial));
+    if ($serial !== '' && strtoupper($raw) === $serial) {
+        return '';
+    }
+    if (preg_match('/[A-Fa-f]/', $raw)) {
+        return '';
+    }
+    $digits = preg_replace('/\D+/', '', $raw) ?? '';
+    if (strlen($digits) < 14 || strlen($digits) > 17) {
+        return '';
+    }
+    if ($serial !== '') {
+        $snDigits = preg_replace('/\D+/', '', $serial) ?? '';
+        if ($snDigits !== '' && $digits === $snDigits) {
+            return '';
+        }
+    }
+    return $digits;
+}
+
+function hide_status_serial_extra_meta_path(): string
+{
+    return hide_status_thaigsm_data_dir() . '/serial_extra_meta.json';
+}
+
+/** @return array{imei?: string} */
+function hide_status_read_serial_extra_meta(string $serial): array
 {
     $serial = strtoupper(trim($serial));
+    if ($serial === '') {
+        return [];
+    }
+    $path = hide_status_serial_extra_meta_path();
+    if (!is_file($path)) {
+        return [];
+    }
+    $json = json_decode((string) file_get_contents($path), true);
+    if (!is_array($json)) {
+        return [];
+    }
+    $row = $json[$serial] ?? null;
+    return is_array($row) ? $row : [];
+}
+
+function hide_status_persist_serial_imei(string $serial, string $imei): void
+{
+    $serial = strtoupper(trim($serial));
+    $imei = hide_status_normalize_imei_digits($imei, $serial);
+    if ($serial === '' || $imei === '') {
+        return;
+    }
+    $path = hide_status_serial_extra_meta_path();
+    $json = [];
+    if (is_file($path)) {
+        $decoded = json_decode((string) file_get_contents($path), true);
+        if (is_array($decoded)) {
+            $json = $decoded;
+        }
+    }
+    $prev = is_array($json[$serial] ?? null) ? $json[$serial] : [];
+    if (($prev['imei'] ?? '') === $imei) {
+        return;
+    }
+    $json[$serial] = array_merge($prev, ['imei' => $imei, 'updated_at' => gmdate('c')]);
+    file_put_contents($path, json_encode($json, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES), LOCK_EX);
+}
+
+/** Panel user label from Laravel `users` (never bank `account_name` on payment orders). */
+function hide_status_panel_user_label(string $email, string $name): string
+{
+    $email = trim($email);
+    $name = trim($name);
+    if ($email !== '' && str_contains($email, '@')) {
+        return $email;
+    }
+    return $name;
+}
+
+/** @return array{udid: string, user: string, imei: string} */
+function hide_status_lookup_thaigsm_device_meta(string $serial, string $udidHint = ''): array
+{
+    $serial = strtoupper(trim($serial));
+    $udidHint = strtolower(trim($udidHint));
     $meta = ['udid' => '', 'user' => '', 'imei' => ''];
     if ($serial === '') {
         return $meta;
     }
 
     $meta['udid'] = hide_status_lookup_udid_from_bindings($serial);
+
+    hide_status_maybe_load_thaigsm_logger();
+    if (function_exists('tg_main_db')) {
+        $pdo = tg_main_db();
+        if ($pdo instanceof PDO) {
+            try {
+                $licenseStmt = $pdo->prepare(
+                    'SELECT l.imei, l.imei2, l.fingerprint, u.email, u.name
+                     FROM licenses l
+                     LEFT JOIN imei_orders o ON o.id = l.order_id
+                     LEFT JOIN users u ON u.id = o.user_id
+                     WHERE UPPER(l.serial) = :sn
+                     ORDER BY l.id DESC
+                     LIMIT 1'
+                );
+                $licenseStmt->execute([':sn' => $serial]);
+                $license = $licenseStmt->fetch(PDO::FETCH_ASSOC);
+                if (is_array($license)) {
+                    foreach (['imei', 'imei2'] as $col) {
+                        $imei = hide_status_normalize_imei_digits((string) ($license[$col] ?? ''), $serial);
+                        if ($imei !== '') {
+                            $meta['imei'] = $imei;
+                            break;
+                        }
+                    }
+                    $panelUser = hide_status_panel_user_label(
+                        (string) ($license['email'] ?? ''),
+                        (string) ($license['name'] ?? '')
+                    );
+                    if ($panelUser !== '') {
+                        $meta['user'] = $panelUser;
+                    }
+                    if ($meta['udid'] === '') {
+                        $fp = trim((string) ($license['fingerprint'] ?? ''));
+                        if (strlen($fp) >= 20 && str_contains($fp, '-')) {
+                            $meta['udid'] = $fp;
+                        }
+                    }
+                }
+
+                $orderSql = 'SELECT o.imei, o.bound_serial, o.bound_fingerprint, u.email, u.name
+                     FROM imei_orders o
+                     LEFT JOIN users u ON u.id = o.user_id
+                     WHERE UPPER(o.bound_serial) = :sn';
+                $params = [':sn' => $serial];
+                if ($udidHint !== '' && strlen($udidHint) >= 20) {
+                    $orderSql .= ' OR LOWER(o.bound_fingerprint) = :udid';
+                    $params[':udid'] = $udidHint;
+                }
+                $orderSql .= ' ORDER BY o.id DESC LIMIT 1';
+                $stmt = $pdo->prepare($orderSql);
+                $stmt->execute($params);
+                $row = $stmt->fetch(PDO::FETCH_ASSOC);
+                if (is_array($row)) {
+                    if ($meta['udid'] === '') {
+                        $fp = trim((string) ($row['bound_fingerprint'] ?? ''));
+                        if (strlen($fp) >= 20 && str_contains($fp, '-')) {
+                            $meta['udid'] = $fp;
+                        }
+                    }
+                    if ($meta['imei'] === '') {
+                        $imei = hide_status_normalize_imei_digits((string) ($row['imei'] ?? ''), $serial);
+                        if ($imei !== '') {
+                            $meta['imei'] = $imei;
+                        }
+                    }
+                    $panelUser = hide_status_panel_user_label(
+                        (string) ($row['email'] ?? ''),
+                        (string) ($row['name'] ?? '')
+                    );
+                    if ($panelUser !== '') {
+                        $meta['user'] = $panelUser;
+                    }
+                }
+            } catch (Throwable $e) {
+                // optional enrichment
+            }
+        }
+    }
+
+    $extra = hide_status_read_serial_extra_meta($serial);
+    if ($meta['imei'] === '' && isset($extra['imei'])) {
+        $imei = hide_status_normalize_imei_digits((string) $extra['imei'], $serial);
+        if ($imei !== '') {
+            $meta['imei'] = $imei;
+        }
+    }
 
     $ordersPath = hide_status_thaigsm_data_dir() . '/orders.json';
     if (is_file($ordersPath)) {
@@ -254,53 +426,8 @@ function hide_status_lookup_thaigsm_device_meta(string $serial): array
                     $best = $order;
                 }
             }
-            if (is_array($best)) {
-                if ($meta['udid'] === '') {
-                    $meta['udid'] = trim((string) ($best['udid'] ?? ''));
-                }
-                $user = trim((string) ($best['account_name'] ?? $best['customer_name'] ?? $best['customer'] ?? ''));
-                if ($user !== '') {
-                    $meta['user'] = $user;
-                }
-            }
-        }
-    }
-
-    hide_status_maybe_load_thaigsm_logger();
-    if (function_exists('tg_main_db')) {
-        $pdo = tg_main_db();
-        if ($pdo instanceof PDO) {
-            try {
-                $stmt = $pdo->prepare(
-                    'SELECT o.imei, o.bound_serial, o.bound_fingerprint, u.email, u.name
-                     FROM imei_orders o
-                     LEFT JOIN users u ON u.id = o.user_id
-                     WHERE (UPPER(o.bound_serial) = :sn OR UPPER(o.imei) = :sn2)
-                     ORDER BY o.id DESC
-                     LIMIT 1'
-                );
-                $stmt->execute([':sn' => $serial, ':sn2' => $serial]);
-                $row = $stmt->fetch(PDO::FETCH_ASSOC);
-                if (is_array($row)) {
-                    if ($meta['udid'] === '') {
-                        $fp = trim((string) ($row['bound_fingerprint'] ?? ''));
-                        if (strlen($fp) >= 20 && str_contains($fp, '-')) {
-                            $meta['udid'] = $fp;
-                        }
-                    }
-                    $imeiRaw = trim((string) ($row['imei'] ?? ''));
-                    $imeiDigits = preg_replace('/\D+/', '', $imeiRaw) ?? '';
-                    if ($meta['imei'] === '' && strlen($imeiDigits) >= 14 && strlen($imeiDigits) <= 17) {
-                        $meta['imei'] = $imeiDigits;
-                    }
-                    if ($meta['user'] === '') {
-                        $email = trim((string) ($row['email'] ?? ''));
-                        $name = trim((string) ($row['name'] ?? ''));
-                        $meta['user'] = $email !== '' ? $email : $name;
-                    }
-                }
-            } catch (Throwable $e) {
-                // optional enrichment
+            if (is_array($best) && $meta['udid'] === '') {
+                $meta['udid'] = trim((string) ($best['udid'] ?? ''));
             }
         }
     }
@@ -316,15 +443,24 @@ function hide_status_enrich_notify_body(array $body): array
     if ($serial === '') {
         return $body;
     }
-    $meta = hide_status_lookup_thaigsm_device_meta($serial);
-    if (trim((string) ($body['udid'] ?? '')) === '' && $meta['udid'] !== '') {
+    $udid = trim((string) ($body['udid'] ?? ''));
+    $meta = hide_status_lookup_thaigsm_device_meta($serial, $udid);
+    if ($udid === '' && $meta['udid'] !== '') {
         $body['udid'] = $meta['udid'];
     }
-    if (trim((string) ($body['user'] ?? '')) === '' && $meta['user'] !== '') {
-        $body['user'] = $meta['user'];
-    }
-    if (trim((string) ($body['imei'] ?? '')) === '' && $meta['imei'] !== '') {
+    $clientImei = hide_status_normalize_imei_digits((string) ($body['imei'] ?? ''), $serial);
+    if ($clientImei !== '') {
+        $body['imei'] = $clientImei;
+        hide_status_persist_serial_imei($serial, $clientImei);
+    } elseif ($meta['imei'] !== '') {
         $body['imei'] = $meta['imei'];
+    } else {
+        $body['imei'] = '';
+    }
+    if ($meta['user'] !== '') {
+        $body['user'] = $meta['user'];
+    } else {
+        $body['user'] = '';
     }
     return $body;
 }

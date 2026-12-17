@@ -10,7 +10,7 @@ enum IosServerNotify {
         let imei: String
     }
 
-    /// Resolves serial, UDID, Apple ID user, and IMEI for Telegram payloads (never maps serial → UDID).
+    /// Resolves serial, UDID, and IMEI for Telegram payloads (panel user is filled server-side).
     @MainActor
     static func resolveTelegramDeviceFields(
         pairingFileURL: URL?,
@@ -77,15 +77,15 @@ enum IosServerNotify {
             DeviceUDID.recordLockdown(lockUdid)
         }
 
-        let extras = await Task.detached(priority: .utility) {
-            (imei: DeviceNotifyExtras.imei(), user: DeviceNotifyExtras.appleAccountUser())
+        let imei = await Task.detached(priority: .utility) {
+            DeviceNotifyExtras.imei()
         }.value
 
         return TelegramDeviceFields(
             serial: serial,
             udid: udid,
-            user: extras.user,
-            imei: extras.imei
+            user: "",
+            imei: imei
         )
     }
 
