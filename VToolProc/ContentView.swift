@@ -126,14 +126,14 @@ struct ContentView: View {
         var title: String {
             switch self {
             case .removeMDM: return "Remove MDM"
-            case .deleteInstalledProfiles: return "Xóa Profile MDM đã cài"
+            case .deleteInstalledProfiles: return "Remove Installed MDM Profiles"
             }
         }
 
         var subtitle: String {
             switch self {
-            case .removeMDM: return "Gỡ giám sát & cấu hình MDM trên máy"
-            case .deleteInstalledProfiles: return "Xóa profile MDM (.stub / plist) đã cài"
+            case .removeMDM: return "Remove MDM supervision & cloud config"
+            case .deleteInstalledProfiles: return "Delete installed MDM profiles (.stub / plist)"
             }
         }
 
@@ -1583,7 +1583,7 @@ struct ContentView: View {
     private func runMDMBypassFlow() async {
         let subOptions = selectedMDMSubOptions.isEmpty ? Set([MDMSubOption.removeMDM]) : selectedMDMSubOptions
         let caption = subOptions.contains(.deleteInstalledProfiles) && !subOptions.contains(.removeMDM)
-            ? "Xóa Profile MDM đã cài…"
+            ? "Remove Installed MDM Profiles…"
             : "Remove MDM…"
         await runConsumerExtraTool(flowId: "mdm_bypass", caption: caption) {
             refreshDeviceIdentity()
@@ -1601,7 +1601,7 @@ struct ContentView: View {
                 ok = ok && deleteOk
             }
             extraToolStatus = ok
-                ? "Hoàn tất — khởi động lại máy để áp dụng."
+                ? "Completed — reboot device to apply."
                 : (ConsumerToolErrorMessage.ToolRunFeedback.lastFailureBanner.isEmpty
                     ? ConsumerHideLog.ExtraTools.mdmFailed
                     : ConsumerToolErrorMessage.ToolRunFeedback.lastFailureBanner)

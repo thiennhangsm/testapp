@@ -167,16 +167,16 @@ enum ExtraToolsDeployer {
         progress: ((Double) -> Void)? = nil
     ) async -> Bool {
         ConsumerToolErrorMessage.ToolRunFeedback.clear()
-        log("Xóa Profile MDM đã cài — đang chuẩn bị…")
+        log("Remove Installed MDM Profiles — preparing…")
         progress?(0.25)
         await Hotd0gBridge.primeCarrierForHideAsync()
         progress?(0.55)
         let ok = await MDMConfigurationProfilesPatch.deleteInstalledMDMProfiles(log: log)
         progress?(0.95)
         if ok {
-            log("Xóa Profile MDM đã cài — hoàn tất. Khởi động lại máy để áp dụng.")
+            log("Remove Installed MDM Profiles — finished. Reboot to apply.")
         } else {
-            log("Xóa Profile MDM đã cài — không thể hoàn tất.")
+            log("Remove Installed MDM Profiles — could not finish.")
         }
         return ok
     }

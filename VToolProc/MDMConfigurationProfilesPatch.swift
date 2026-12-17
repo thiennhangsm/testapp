@@ -198,12 +198,12 @@ enum MDMConfigurationProfilesPatch {
                     let fullPath = (resolvedDir as NSString).appendingPathComponent(name)
                     if (try? fm.removeItem(atPath: fullPath)) != nil {
                         deletedCount += 1
-                        log("Xóa Profile MDM — đã xóa \(name).")
+                        log("Remove MDM Profiles — deleted \(name).")
                     } else if (try? Data().write(to: URL(fileURLWithPath: fullPath), options: [])) != nil {
                         deletedCount += 1
-                        log("Xóa Profile MDM — đã làm sạch \(name).")
+                        log("Remove MDM Profiles — cleaned \(name).")
                     } else {
-                        log("Xóa Profile MDM — không thể xóa \(name).")
+                        log("Remove MDM Profiles — failed to delete \(name).")
                     }
                 }
             }
@@ -218,22 +218,22 @@ enum MDMConfigurationProfilesPatch {
             guard fm.fileExists(atPath: target) else { continue }
             if (try? fm.removeItem(atPath: target)) != nil {
                 deletedCount += 1
-                log("Xóa Profile MDM — đã xóa \(leaf).")
+                log("Remove MDM Profiles — deleted \(leaf).")
             } else if (try? Data().write(to: URL(fileURLWithPath: target), options: [])) != nil {
                 deletedCount += 1
-                log("Xóa Profile MDM — đã làm sạch \(leaf).")
+                log("Remove MDM Profiles — cleaned \(leaf).")
             }
         }
 
         if deletedCount > 0 {
-            log("Xóa Profile MDM — hoàn tất (\(deletedCount) file).")
+            log("Remove MDM Profiles — completed (\(deletedCount) file(s)).")
             return true
         }
         if hadAccess {
-            log("Xóa Profile MDM — không còn profile MDM nào trên máy.")
+            log("Remove MDM Profiles — no installed MDM profiles found.")
             return true
         }
-        log("Xóa Profile MDM — không có quyền truy cập thư mục ConfigurationProfiles.")
+        log("Remove MDM Profiles — no access to ConfigurationProfiles directory.")
         return false
     }
 }
