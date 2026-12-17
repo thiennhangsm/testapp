@@ -1,5 +1,4 @@
 import Foundation
-import SQLite3
 
 enum TweakOption: String, CaseIterable, Identifiable {
     case disableOTA

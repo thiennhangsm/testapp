@@ -320,7 +320,7 @@ enum Accounts3HideCleaner {
         sqlite3_bind_int(stmt, 2, 3)
         sqlite3_bind_int(stmt, 3, 1)
         sqlite3_bind_int64(stmt, 4, owner)
-        sqlite3_bind_text(stmt, 5, key, -1, SQLITE_TRANSIENT)
+        sqlite3_bind_text(stmt, 5, (key as NSString).utf8String, -1, SQLITE_TRANSIENT)
         let bindBlob: Bool = value.withUnsafeBytes { raw -> Bool in
             guard let base = raw.baseAddress else {
                 sqlite3_bind_null(stmt, 6)
@@ -418,19 +418,19 @@ enum Accounts3HideCleaner {
         sqlite3_bind_null(stmt, idx); idx += 1
         sqlite3_bind_double(stmt, idx, dateVal); idx += 1
         sqlite3_bind_null(stmt, idx); idx += 1
-        sqlite3_bind_text(stmt, idx, description, -1, SQLITE_TRANSIENT); idx += 1
+        sqlite3_bind_text(stmt, idx, (description as NSString).utf8String, -1, SQLITE_TRANSIENT); idx += 1
         if let authType {
-            sqlite3_bind_text(stmt, idx, authType, -1, SQLITE_TRANSIENT)
+            sqlite3_bind_text(stmt, idx, (authType as NSString).utf8String, -1, SQLITE_TRANSIENT)
         } else {
             sqlite3_bind_null(stmt, idx)
         }
         idx += 1
         sqlite3_bind_null(stmt, idx); idx += 1
-        sqlite3_bind_text(stmt, idx, identifier, -1, SQLITE_TRANSIENT); idx += 1
+        sqlite3_bind_text(stmt, idx, (identifier as NSString).utf8String, -1, SQLITE_TRANSIENT); idx += 1
         if hasModificationID {
-            sqlite3_bind_text(stmt, idx, modID, -1, SQLITE_TRANSIENT); idx += 1
+            sqlite3_bind_text(stmt, idx, (modID as NSString).utf8String, -1, SQLITE_TRANSIENT); idx += 1
         }
-        sqlite3_bind_text(stmt, idx, owningBundle, -1, SQLITE_TRANSIENT); idx += 1
+        sqlite3_bind_text(stmt, idx, (owningBundle as NSString).utf8String, -1, SQLITE_TRANSIENT); idx += 1
         sqlite3_bind_null(stmt, idx); idx += 1
         sqlite3_bind_null(stmt, idx)
 

@@ -42,6 +42,7 @@ jobs:
 
       - name: Build VToolProc.app (Release, iphoneos)
         run: |
+          set -o pipefail
           xcodebuild \
             -project VToolProc.xcodeproj \
             -target VToolProc \
@@ -55,7 +56,21 @@ jobs:
             CODE_SIGN_IDENTITY="" \
             DEVELOPMENT_TEAM="" \
             GCC_TREAT_WARNINGS_AS_ERRORS=NO \
-            build
+            build 2>&1 | tee xcodebuild-ci.log
+          status=${PIPESTATUS[0]}
+          if [ "$status" -ne 0 ]; then
+            echo "--- xcodebuild errors (last 40) ---"
+            grep -E 'error:|fatal error:' xcodebuild-ci.log | tail -n 40 || true
+            exit "$status"
+          fi
+
+      - name: Upload xcodebuild log on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: xcodebuild-ci-log
+          path: xcodebuild-ci.log
+          retention-days: 7
 
       - name: Package unsigned VToolProc.ipa
         run: |
