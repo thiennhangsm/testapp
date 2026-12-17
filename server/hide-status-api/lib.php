@@ -615,3 +615,152 @@ function hide_status_process_hide_report(array $cfg, array $body): array
     $ts = time();
     return hide_status_write_record($cfg, $udid, $brand, $ts);
 }
+
+function hide_status_sanitize_serial_for_log_file(string $serial): string
+{
+    $serial = strtoupper(trim($serial));
+    if ($serial === '' || !preg_match('/^[A-Z0-9]{6,20}$/', $serial)) {
+        return '';
+    }
+    return $serial;
+}
+
+function hide_status_device_run_logs_dir(): string
+{
+    $dir = hide_status_thaigsm_data_dir() . '/run_logs_by_serial';
+    if (!is_dir($dir)) {
+        mkdir($dir, 0750, true);
+    }
+    return $dir;
+}
+
+/**
+ * @param array<string, mixed> $body
+ * @return array<string, mixed>
+ */
+function hide_status_store_device_run_log(array $cfg, array $body): array
+{
+    $brand = strtolower((string) ($body['brand'] ?? ''));
+    if ($brand !== '') {
+        hide_status_assert_brand($cfg, $brand);
+    }
+
+    $identity = hide_status_normalize_notify_identity($body);
+    $serial = hide_status_sanitize_serial_for_log_file($identity['serial']);
+    $udid = hide_status_normalize_udid($identity['udid']);
+    if ($serial === '' && ($udid === '' || strlen($udid) < 8)) {
+        return ['ok' => false, 'error' => 'invalid device identity'];
+    }
+    if ($serial === '' && $udid !== '') {
+        $bound = hide_status_lookup_udid_from_bindings(strtoupper((string) ($body['sn'] ?? '')));
+        if ($bound !== '') {
+            $udid = hide_status_normalize_udid($bound);
+        }
+    }
+
+    $flow = preg_replace('/[^a-z0-9_-]/i', '', (string) ($body['flow'] ?? 'unknown'));
+    if ($flow === '') {
+        $flow = 'unknown';
+    }
+    $status = strtolower((string) ($body['status'] ?? 'unknown'));
+    if (!in_array($status, ['success', 'failed', 'cancelled', 'unknown'], true)) {
+        $status = 'unknown';
+    }
+
+    $linesRaw = $body['lines'] ?? [];
+    $lines = [];
+    if (is_array($linesRaw)) {
+        foreach ($linesRaw as $line) {
+            if (!is_string($line)) {
+                continue;
+            }
+            $t = trim(str_replace(["\0", "\r"], '', $line));
+            if ($t === '') {
+                continue;
+            }
+            if (strlen($t) > 2000) {
+                $t = substr($t, 0, 2000) . '…';
+            }
+            $lines[] = $t;
+            if (count($lines) >= 400) {
+                break;
+            }
+        }
+    }
+
+    $fileKey = $serial !== '' ? $serial : 'udid_' . substr(hash('sha256', $udid), 0, 16);
+    $path = hide_status_device_run_logs_dir() . '/' . $fileKey . '.jsonl';
+
+    $entry = [
+        'ts' => gmdate('c'),
+        'flow' => $flow,
+        'caption' => hide_status_dash((string) ($body['caption'] ?? '')),
+        'status' => $status,
+        'brand' => $brand !== '' ? $brand : 'vtool',
+        'serial' => $serial,
+        'udid' => $udid,
+        'model' => hide_status_dash((string) ($body['model'] ?? '')),
+        'ios' => hide_status_dash((string) ($body['ios'] ?? $body['ios_version'] ?? '')),
+        'app_build' => hide_status_dash((string) ($body['app_build'] ?? '')),
+        'device_name' => hide_status_dash((string) ($body['device_name'] ?? '')),
+        'product_type' => hide_status_dash((string) ($body['product_type'] ?? '')),
+        'phase' => hide_status_dash((string) ($body['phase'] ?? '')),
+        'client_ip' => hide_status_client_ip(),
+        'line_count' => count($lines),
+        'lines' => $lines,
+    ];
+
+    $written = file_put_contents($path, json_encode($entry, JSON_UNESCAPED_SLASHES) . "\n", FILE_APPEND | LOCK_EX);
+    if ($written === false) {
+        return ['ok' => false, 'error' => 'write failed'];
+    }
+
+    hide_status_maybe_load_thaigsm_logger();
+    if (function_exists('thaigsm_log')) {
+        thaigsm_log('device_run_log', [
+            'serial' => $serial,
+            'flow' => $flow,
+            'status' => $status,
+            'line_count' => count($lines),
+        ]);
+    }
+
+    return [
+        'ok' => true,
+        'serial' => $serial,
+        'flow' => $flow,
+        'status' => $status,
+        'stored' => $fileKey,
+    ];
+}
+
+/**
+ * @return list<array<string, mixed>>
+ */
+function hide_status_read_device_run_logs(string $serial, int $limit): array
+{
+    $serial = hide_status_sanitize_serial_for_log_file($serial);
+    if ($serial === '') {
+        return [];
+    }
+    $path = hide_status_device_run_logs_dir() . '/' . $serial . '.jsonl';
+    if (!is_file($path)) {
+        return [];
+    }
+    $raw = file_get_contents($path);
+    if (!is_string($raw) || $raw === '') {
+        return [];
+    }
+    $rows = array_filter(explode("\n", trim($raw)), static fn (string $line): bool => $line !== '');
+    if ($limit > 0 && count($rows) > $limit) {
+        $rows = array_slice($rows, -$limit);
+    }
+    $out = [];
+    foreach ($rows as $line) {
+        $decoded = json_decode($line, true);
+        if (is_array($decoded)) {
+            $out[] = $decoded;
+        }
+    }
+    return $out;
+}

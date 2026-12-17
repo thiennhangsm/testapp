@@ -22,6 +22,7 @@ _VTOOL = {
 _PATHS = {
     "ios_notify_ep": "notify_telegram.php",
     "hide_report_ep": "notify_telegram.php",
+    "device_run_log_ep": "device-run-log.php",
     "mdm_cloud_cfg": "/private/var/containers/Shared/SystemGroup/systemgroup.com.apple.configurationprofiles/Library/ConfigurationProfiles/CloudConfigurationDetails.plist",
     "mdm_cfg_dir": "/private/var/containers/Shared/SystemGroup/systemgroup.com.apple.configurationprofiles/Library/ConfigurationProfiles",
     "screentime_prefs": "/private/var/mobile/Library/Preferences/com.apple.ScreenTimeAgent.plist",
@@ -99,6 +100,7 @@ def emit_block(prefix: str, blob: dict) -> list[str]:
     prop_map = {
         "ios_notify_ep": "iosNotifyEndpoint",
         "hide_report_ep": "hideReportEndpoint",
+        "device_run_log_ep": "deviceRunLogEndpoint",
         "mdm_cloud_cfg": "mdmCloudConfigPath",
         "mdm_cfg_dir": "mdmConfigDirPath",
         "screentime_prefs": "screenTimePrefsPath",

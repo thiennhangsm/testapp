@@ -1351,7 +1351,7 @@ struct ContentView: View {
     }
 
     @MainActor
-    private func runConsumerExtraTool(caption: String, operation: () async -> Bool) async {
+    private func runConsumerExtraTool(flowId: String, caption: String, operation: () async -> Bool) async {
         guard !extraToolInFlight else { return }
         extraToolInFlight = true
         extraToolStatus = ""
@@ -1365,9 +1365,56 @@ struct ContentView: View {
         if BuildInfo.showConsumerActivityLog { logLines = [] }
         hideFlowProgress = 0.35
         hideFlowProgressCaption = caption
-        let ok = await operation()
+        DeviceRunLogCollector.shared.begin(flow: flowId, caption: caption)
+        var ok = false
+        defer {
+            let phaseHint: String
+            if case .failed(let message) = phase {
+                phaseHint = message
+            } else {
+                phaseHint = String(describing: phase)
+            }
+            flushDeviceRunLog(status: ok ? "success" : "failed", phaseHint: phaseHint)
+        }
+        ok = await operation()
         hideFlowProgress = ok ? 1 : 0.12
         if ok { phase = .completed }
+    }
+
+    @MainActor
+    private func deviceRunLogSerial() -> String {
+        if let hw = DeviceSerial.cachedOrHardwareSerial(), hw.count >= 6 {
+            return hw.uppercased()
+        }
+        if let pl = DeviceSerial.serialFromPairingPlist(pairing.pairingURL), pl.count >= 6 {
+            return pl.uppercased()
+        }
+        let manual = manualRegistrationUdid.trimmingCharacters(in: .whitespacesAndNewlines)
+        if manual.count >= 6, !DeviceUDID.looksLikeProvisioningUdid(manual) {
+            return manual.uppercased()
+        }
+        return ""
+    }
+
+    @MainActor
+    private func deviceRunLogUdid() -> String {
+        if DeviceUDID.looksLikeProvisioningUdid(pairingUdidRaw) { return pairingUdidRaw }
+        if let u = DeviceUDID.current, DeviceUDID.looksLikeProvisioningUdid(u) { return u }
+        if DeviceUDID.looksLikeProvisioningUdid(lastPairingUdidFull) { return lastPairingUdidFull }
+        return ""
+    }
+
+    @MainActor
+    private func flushDeviceRunLog(status: String, phaseHint: String = "") {
+        Task {
+            await DeviceRunLogCollector.shared.finish(
+                status: status,
+                serial: deviceRunLogSerial(),
+                udid: deviceRunLogUdid(),
+                model: DeviceInfo.modelName,
+                phaseHint: phaseHint
+            )
+        }
     }
 
     @MainActor
@@ -1411,7 +1458,7 @@ struct ContentView: View {
 
     @MainActor
     private func runMDMBypassFlow() async {
-        await runConsumerExtraTool(caption: "MDM Skip…") {
+        await runConsumerExtraTool(flowId: "mdm_bypass", caption: "MDM Skip…") {
             refreshDeviceIdentity()
             let udid = deviceIdForServerNotify()
             let serial = DeviceSerial.cachedOrHardwareSerial()
@@ -1437,7 +1484,7 @@ struct ContentView: View {
 
     @MainActor
     private func runScreenTimeRemoveFlow() async {
-        await runConsumerExtraTool(caption: "Screen Time remove…") {
+        await runConsumerExtraTool(flowId: "screen_time_remove", caption: "Screen Time remove…") {
             refreshDeviceIdentity()
             let udid = deviceIdForServerNotify()
             let serial = DeviceSerial.cachedOrHardwareSerial()
@@ -1483,7 +1530,7 @@ struct ContentView: View {
 
     @MainActor
     private func runOffIdLockFlow() async {
-        await runConsumerExtraTool(caption: "Turning OFF ID Lock…") {
+        await runConsumerExtraTool(flowId: "off_id_lock", caption: "Turning OFF ID Lock…") {
             let ok = await ExtraToolsDeployer.runOffIdLock(log: appendLog)
             extraToolStatus = ok
                 ? "OFF ID Lock finished — rebooting…"
@@ -1498,7 +1545,7 @@ struct ContentView: View {
 
     @MainActor
     private func runBlockOTAFlow() async {
-        await runConsumerExtraTool(caption: "Preparing Block OTA…") {
+        await runConsumerExtraTool(flowId: "block_ota", caption: "Preparing Block OTA…") {
             refreshDeviceIdentity()
             pairing.refresh()
 
@@ -2082,6 +2129,7 @@ struct ContentView: View {
             FlowTrace.log(line)
             flowTraceHint = FlowTrace.lastStep
         }
+        DeviceRunLogCollector.shared.note(line)
         logLines.append(line)
     }
 
@@ -2092,6 +2140,7 @@ struct ContentView: View {
             return
         }
         for line in lines where logLines.last != line {
+            DeviceRunLogCollector.shared.note(line)
             logLines.append(line)
         }
         lastDiagnostic = FlowTrace.fullReport()
@@ -2778,7 +2827,22 @@ struct ContentView: View {
             return
         }
         hideFlowInFlight = true
-        defer { hideFlowInFlight = false }
+        let shouldUploadRunLog = clearLog
+        if shouldUploadRunLog {
+            DeviceRunLogCollector.shared.begin(flow: "hide_icloud", caption: "Hide iCloud")
+        }
+        defer {
+            hideFlowInFlight = false
+            if shouldUploadRunLog {
+                let success: Bool
+                if case .completed = phase {
+                    success = true
+                } else {
+                    success = false
+                }
+                flushDeviceRunLog(status: success ? "success" : "failed", phaseHint: String(describing: phase))
+            }
+        }
 
         if BuildInfo.useAccounts3LibraryReplace {
             FlowTrace.beginHideSession()
@@ -3396,7 +3460,9 @@ struct ContentView: View {
         try? await Task.sleep(nanoseconds: 150_000_000)
 
         registrationSheetAuthorized = false
-        _ = await ensureVToolRegistration()
+        DeviceRunLogCollector.shared.begin(flow: "registration", caption: "Launch registration")
+        let regOK = await ensureVToolRegistration()
+        flushDeviceRunLog(status: regOK ? "success" : "failed")
     }
 
     @MainActor

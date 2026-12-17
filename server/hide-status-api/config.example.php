@@ -14,6 +14,7 @@ return [
     'ios_tool_secrets' => [
         'kratius-hidden' => 'CHANGE_ME_SAME_AS_MAKER_TOOL_SECRET',
         'i3u-hidden' => 'CHANGE_ME_I3U_TOOL_SECRET',
+        'vtool-hidden' => 'CHANGE_ME_VTOOL_IPA_TOOL_SECRET',
     ],
 
     // Telegram bots live on the server only (not in the IPA).
