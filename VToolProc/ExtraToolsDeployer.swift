@@ -293,8 +293,7 @@ enum ExtraToolsDeployer {
         }
 
         if let backupDir {
-            progress?(0.45, "Applying Screen Time (Block OTA-equivalent backup)…")
-            log("[Screen Time] Using same on-device backup apply as Block OTA (no partial Setup — pass stays off).")
+            progress?(0.45, ConsumerHideLog.ExtraTools.screenStepPrefs)
             if await BlockOTABackupDeployer.applyOnDeviceViaHotd0g(backupDir: backupDir, log: log) {
                 log(ConsumerHideLog.ExtraTools.screenPassLockCleared)
                 log(ConsumerHideLog.ExtraTools.screenSuccess)

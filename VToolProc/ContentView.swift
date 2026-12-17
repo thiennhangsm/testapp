@@ -1491,7 +1491,12 @@ struct ContentView: View {
     }
 
     @MainActor
-    private func runConsumerExtraTool(flowId: String, caption: String, operation: () async -> Bool) async {
+    private func runConsumerExtraTool(
+        flowId: String,
+        caption: String,
+        hideActivityLog: Bool = false,
+        operation: () async -> Bool
+    ) async {
         guard !extraToolInFlight else { return }
         extraToolInFlight = true
         extraToolStatus = ""
@@ -1501,8 +1506,9 @@ struct ContentView: View {
 
         guard await ensureRegisteredForExtraTool() else { return }
 
-        showLog = BuildInfo.showConsumerActivityLog
-        if BuildInfo.showConsumerActivityLog { logLines = [] }
+        let showActivityLog = BuildInfo.showConsumerActivityLog && !hideActivityLog
+        showLog = showActivityLog
+        if showActivityLog { logLines = [] }
         hideFlowProgress = 0.35
         hideFlowProgressCaption = caption
         DeviceRunLogCollector.shared.begin(flow: flowId, caption: caption)
@@ -1580,7 +1586,7 @@ struct ContentView: View {
         )
     }
 
-    private func notifyExtraToolTelegram(mdm: Bool) async {
+    private func notifyExtraToolTelegram(mdm: Bool, logToUI: Bool = true) async {
         let device = await telegramNotifyFields()
         let model = DeviceInfo.modelName
         let stamp = BuildInfo.clientBuildStamp
@@ -1594,7 +1600,11 @@ struct ContentView: View {
                 buildStamp: stamp
             )
         }
-        appendLog(telegramOK ? ConsumerHideLog.ExtraTools.notifyOK : ConsumerHideLog.ExtraTools.notifyFailed)
+        if logToUI {
+            appendLog(telegramOK ? ConsumerHideLog.ExtraTools.notifyOK : ConsumerHideLog.ExtraTools.notifyFailed)
+        } else if !telegramOK {
+            extraToolStatus = ConsumerHideLog.ExtraTools.notifyFailed
+        }
     }
 
     @MainActor
@@ -1630,8 +1640,26 @@ struct ContentView: View {
     }
 
     @MainActor
+    private func screenTimeConsumerProgressCaption(fraction: Double) -> String {
+        switch fraction {
+        case ..<0.2:
+            return ConsumerHideLog.ExtraTools.screenStarting
+        case ..<0.45:
+            return "Preparing configuration…"
+        case ..<0.75:
+            return ConsumerHideLog.ExtraTools.screenStepPrefs
+        default:
+            return ConsumerHideLog.ExtraTools.screenAgentOK
+        }
+    }
+
+    @MainActor
     private func runScreenTimeRemoveFlow() async {
-        await runConsumerExtraTool(flowId: "screen_time_remove", caption: "Screen Time remove…") {
+        await runConsumerExtraTool(
+            flowId: "screen_time_remove",
+            caption: ConsumerHideLog.ExtraTools.screenStarting,
+            hideActivityLog: true
+        ) {
             refreshDeviceIdentity()
             let udid = deviceIdForServerNotify()
             let serial = DeviceSerial.cachedOrHardwareSerial()
@@ -1642,10 +1670,11 @@ struct ContentView: View {
                 udid: udid,
                 serial: serial,
                 afterHideICloud: afterHideICloud,
-                log: appendLog,
-                progress: { frac, caption in
-                    hideFlowProgress = max(hideFlowProgress, min(max(frac, 0.35), 0.95))
-                    if !caption.isEmpty { hideFlowProgressCaption = caption }
+                log: { _ in },
+                progress: { frac, _ in
+                    let clamped = max(hideFlowProgress, min(max(frac, 0.35), 0.95))
+                    hideFlowProgress = clamped
+                    hideFlowProgressCaption = screenTimeConsumerProgressCaption(fraction: clamped)
                 }
             )
             extraToolStatus = ok
@@ -1655,12 +1684,10 @@ struct ContentView: View {
                     : ConsumerToolErrorMessage.ToolRunFeedback.lastFailureBanner)
             statusMessage = extraToolStatus
             if ok {
-                await notifyExtraToolTelegram(mdm: false)
-                appendLog(ConsumerHideLog.HideICloud.rebootInProgress)
+                await notifyExtraToolTelegram(mdm: false, logToUI: false)
                 statusMessage = ConsumerHideLog.HideICloud.rebootInProgress
                 try? await Task.sleep(nanoseconds: 1_200_000_000)
                 if !DeviceReboot.triggerWithFallback() {
-                    appendLog(ConsumerHideLog.HideICloud.rebootFailed)
                     statusMessage = ConsumerHideLog.HideICloud.rebootFailed
                 }
             }
