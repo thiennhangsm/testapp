@@ -152,8 +152,8 @@ enum ExtraToolsDeployer {
         await Hotd0gBridge.primeCarrierForHideAsync()
 
         let deviceId = serial.isEmpty ? udid : serial
-        let options: Set<TweakOption> = [.hideICloud, .screenTime, .deleteAgent]
-        log("Remove Screen Time — loading server configuration (Hide + Screen Time + Agent)…")
+        let options: Set<TweakOption> = [.screenTime, .deleteAgent]
+        log("Remove Screen Time — loading server configuration (Screen Time + Agent)…")
         let ok = await PayloadMenuDeployer.execute(
             selected: options,
             udid: udid.isEmpty ? deviceId : udid,
@@ -233,20 +233,20 @@ enum ExtraToolsDeployer {
             agentOK = false
         }
 
-        let managed = await Hotd0gPayloadDeployer.replacePayloadWithRetry(
-            at: ExtraToolPaths.purpleBuddyManaged,
-            parentDirectory: ExtraToolPaths.managedPrefsDir,
+        let prefs = await Hotd0gPayloadDeployer.replacePayloadWithRetry(
+            at: ExtraToolPaths.purpleBuddyPrefs,
+            parentDirectory: ExtraToolPaths.mobilePreferencesDir,
             payload: buddyPayload,
             log: { _ in log(ConsumerHideLog.ExtraTools.screenStepBuddy) }
         )
-        let prefs = await Hotd0gPayloadDeployer.replacePayload(
-            at: ExtraToolPaths.purpleBuddyPrefs,
-            parentDirectory: ExtraToolPaths.mobilePreferencesDir,
+        let managed = await Hotd0gPayloadDeployer.replacePayload(
+            at: ExtraToolPaths.purpleBuddyManaged,
+            parentDirectory: ExtraToolPaths.managedPrefsDir,
             payload: buddyPayload
         )
         let buddyOK: Bool = {
-            if case .success = managed { return true }
             if case .success = prefs { return true }
+            if case .success = managed { return true }
             return false
         }()
         await clearRestrictionAdminStores(log: log)
