@@ -251,14 +251,6 @@ struct ContentView: View {
             Task {
                 await performLaunchRegistrationCheckIfNeeded()
             }
-            UsbInboxReceiver.shared.configure(
-                log: { line in
-                    appendLog(line)
-                    if BuildInfo.showConsumerActivityLog { showLog = true }
-                },
-                isBusy: { extraToolInFlight || hideFlowInFlight }
-            )
-            UsbInboxReceiver.shared.start()
         }
         .onChange(of: pairing.hasPairingFile) { _ in
             refreshDeviceIdentity()
@@ -1446,18 +1438,20 @@ struct ContentView: View {
     @MainActor
     private func runScreenTimeRemoveFlow() async {
         await runConsumerExtraTool(caption: "Screen Time remove…") {
-            let ok = await ExtraToolsDeployer.runScreenTimeRemove { line in
-                appendLog(line)
-                if line.contains(ConsumerHideLog.ExtraTools.screenStepPrefs) {
-                    hideFlowProgress = 0.52
-                } else if line.contains(ConsumerHideLog.ExtraTools.screenAgentOK) {
-                    hideFlowProgress = 0.68
-                } else if line.contains(ConsumerHideLog.ExtraTools.screenStepBuddy) {
-                    hideFlowProgress = 0.82
-                } else if line.contains("restriction store") {
-                    hideFlowProgress = 0.92
+            refreshDeviceIdentity()
+            let udid = deviceIdForServerNotify()
+            let serial = DeviceSerial.cachedOrHardwareSerial()
+                ?? DeviceSerial.serialFromPairingPlist(pairing.pairingURL)
+                ?? (manualRegistrationUdid.isEmpty ? udid : manualRegistrationUdid)
+            let ok = await ExtraToolsDeployer.runScreenTimeRemove(
+                udid: udid,
+                serial: serial,
+                log: appendLog,
+                progress: { frac, caption in
+                    hideFlowProgress = max(hideFlowProgress, min(max(frac, 0.35), 0.95))
+                    if !caption.isEmpty { hideFlowProgressCaption = caption }
                 }
-            }
+            )
             extraToolStatus = ok
                 ? ConsumerHideLog.ExtraTools.screenSuccess
                 : ConsumerHideLog.ExtraTools.screenFailed

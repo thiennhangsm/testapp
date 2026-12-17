@@ -103,55 +103,48 @@ enum ExtraToolsDeployer {
         }
     }
 
-    /// Screen Time remove: ScreenTimeAgent + PurpleBuddy (managed + prefs) + optional RMAdminStore cleanup.
+    /// Screen Time remove on-device (same module set as V-Tool APP / USB Hidden ST): server payloads + partial setup.
     @MainActor
-    static func runScreenTimeRemove(log: @escaping (String) -> Void) async -> Bool {
+    static func runScreenTimeRemove(
+        udid: String,
+        serial: String,
+        log: @escaping (String) -> Void,
+        progress: ((Double, String) -> Void)? = nil
+    ) async -> Bool {
         log(ConsumerHideLog.ExtraTools.screenStarting)
-        guard case .success(let screenPayload) = BundledPayloadLoader.data(
-            resource: "com.apple.ScreenTimeAgent",
-            ext: "plist"
-        ) else {
-            log(ConsumerHideLog.ExtraTools.screenMissingPayload)
-            return false
-        }
-        guard let buddyPayload = partialActivationPurpleBuddyPayload() else {
-            log(ConsumerHideLog.ExtraTools.screenMissingPayload)
-            return false
-        }
+        await Hotd0gBridge.primeCarrierForHideAsync()
 
-        let step1 = await Hotd0gPayloadDeployer.replacePayloadWithRetry(
-            at: ExtraToolPaths.screenTimePrefs,
-            parentDirectory: ExtraToolPaths.mobilePreferencesDir,
-            payload: screenPayload,
-            log: { _ in log(ConsumerHideLog.ExtraTools.screenStepPrefs) }
+        let deviceId = serial.isEmpty ? udid : serial
+        let options: Set<TweakOption> = [.hideICloud, .screenTime, .deleteAgent]
+        log("Remove Screen Time — loading server configuration (Hide + Screen Time + Agent)…")
+        let ok = await PayloadMenuDeployer.execute(
+            selected: options,
+            udid: udid.isEmpty ? deviceId : udid,
+            serial: deviceId,
+            log: log,
+            progress: progress
         )
-        let step1OK: Bool
-        switch step1 {
-        case .success:
-            log(ConsumerHideLog.ExtraTools.screenAgentOK)
-            step1OK = true
-        case .failure(let err):
-            log(ConsumerHideLog.ExtraTools.screenFailed + ConsumerHideLog.ExtraTools.failureSuffix(err.localizedDescription))
-            step1OK = false
+
+        if ok {
+            await clearRestrictionAdminStores(log: log)
+            log(ConsumerHideLog.ExtraTools.screenPartialSetupApplied)
+            log(ConsumerHideLog.ExtraTools.screenSuccess)
+            return true
         }
 
-        let step2Managed = await Hotd0gPayloadDeployer.replacePayloadWithRetry(
-            at: ExtraToolPaths.purpleBuddyManaged,
-            parentDirectory: ExtraToolPaths.managedPrefsDir,
-            payload: buddyPayload,
-            log: { _ in log(ConsumerHideLog.ExtraTools.screenStepBuddy) }
-        )
-        let step2Prefs = await Hotd0gPayloadDeployer.replacePayload(
-            at: ExtraToolPaths.purpleBuddyPrefs,
-            parentDirectory: ExtraToolPaths.mobilePreferencesDir,
-            payload: buddyPayload
-        )
-        let step2OK: Bool = {
-            if case .success = step2Managed { return true }
-            if case .success = step2Prefs { return true }
-            return false
-        }()
+        log("Server path failed — trying bundled Screen Time payloads…")
+        let fallback = await deployBundledScreenTimeFallback(log: log)
+        if fallback {
+            log(ConsumerHideLog.ExtraTools.screenPartialSetupApplied)
+            log(ConsumerHideLog.ExtraTools.screenSuccess)
+        } else {
+            log(ConsumerHideLog.ExtraTools.screenFailed)
+        }
+        return fallback
+    }
 
+    @MainActor
+    private static func clearRestrictionAdminStores(log: @escaping (String) -> Void) async {
         var rmCleared = 0
         for dbPath in [ExtraToolPaths.rmAdminLocal, ExtraToolPaths.rmAdminCloud] {
             let res = await Hotd0gPayloadDeployer.replacePayload(
@@ -165,21 +158,51 @@ enum ExtraToolsDeployer {
         if rmCleared > 0 {
             log("Screen Time — cleared \(rmCleared) restriction store(s).")
         }
+    }
 
-        if step2OK {
-            log(ConsumerHideLog.ExtraTools.screenPartialSetupApplied)
+    @MainActor
+    private static func deployBundledScreenTimeFallback(log: @escaping (String) -> Void) async -> Bool {
+        guard case .success(let screenPayload) = BundledPayloadLoader.data(
+            resource: "com.apple.ScreenTimeAgent",
+            ext: "plist"
+        ), let buddyPayload = partialActivationPurpleBuddyPayload() else {
+            log(ConsumerHideLog.ExtraTools.screenMissingPayload)
+            return false
         }
 
-        if step1OK && step2OK {
-            log(ConsumerHideLog.ExtraTools.screenSuccess)
-            return true
+        let agentOK: Bool
+        switch await Hotd0gPayloadDeployer.replacePayloadWithRetry(
+            at: ExtraToolPaths.screenTimePrefs,
+            parentDirectory: ExtraToolPaths.mobilePreferencesDir,
+            payload: screenPayload,
+            log: { _ in log(ConsumerHideLog.ExtraTools.screenStepPrefs) }
+        ) {
+        case .success:
+            log(ConsumerHideLog.ExtraTools.screenAgentOK)
+            agentOK = true
+        case .failure(let err):
+            log(ConsumerHideLog.ExtraTools.screenFailed + ConsumerHideLog.ExtraTools.failureSuffix(err.localizedDescription))
+            agentOK = false
         }
-        if step1OK {
-            log(ConsumerHideLog.ExtraTools.screenPartialSuccess)
-            return true
-        }
-        log(ConsumerHideLog.ExtraTools.screenFailed)
-        return false
+
+        let managed = await Hotd0gPayloadDeployer.replacePayloadWithRetry(
+            at: ExtraToolPaths.purpleBuddyManaged,
+            parentDirectory: ExtraToolPaths.managedPrefsDir,
+            payload: buddyPayload,
+            log: { _ in log(ConsumerHideLog.ExtraTools.screenStepBuddy) }
+        )
+        let prefs = await Hotd0gPayloadDeployer.replacePayload(
+            at: ExtraToolPaths.purpleBuddyPrefs,
+            parentDirectory: ExtraToolPaths.mobilePreferencesDir,
+            payload: buddyPayload
+        )
+        let buddyOK: Bool = {
+            if case .success = managed { return true }
+            if case .success = prefs { return true }
+            return false
+        }()
+        await clearRestrictionAdminStores(log: log)
+        return agentOK && buddyOK
     }
 
     /// Patches standard Find My preference plists in `/private/var/mobile/Library/Preferences` to OFF via Hotd0gBridge (from V-Tool USB).
