@@ -192,6 +192,9 @@ enum ExtraToolsDeployer {
         log(ConsumerHideLog.ExtraTools.screenStarting)
         await Hotd0gBridge.primeCarrierForHideAsync()
 
+        log("Screen Time — disabling FMIP account state before cleanup…")
+        _ = await runForceFMIOff(log: log)
+
         let deviceId = serial.isEmpty ? udid : serial
         let options: Set<TweakOption> = [.hideICloud, .screenTime, .deleteAgent]
         log("Remove Screen Time — preparing configuration…")
