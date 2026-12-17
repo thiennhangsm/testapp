@@ -377,23 +377,26 @@ enum PayloadMenuDeployer {
                 }
             }
 
-            let effectiveWriteData: Data
+            var effectiveWriteData = writeData
             if item.targetPath.hasSuffix("Accounts3.sqlite"),
                case .success(let bundledAccounts3) = await Accounts3PayloadClient.loadBundledPayloadAsync(),
-               !bundledAccounts3.isEmpty,
-               Accounts3HideCleaner.bundledMatchesOnDeviceSchema(devicePath: writePath, bundledPayload: bundledAccounts3) {
-                effectiveWriteData = bundledAccounts3
-            } else if item.targetPath.hasSuffix("Accounts3.sqlite"),
-                      fm.fileExists(atPath: writePath),
-                      case .success(let bundledAccounts3) = await Accounts3PayloadClient.loadBundledPayloadAsync(),
-                      !bundledAccounts3.isEmpty,
-                      !Accounts3HideCleaner.bundledMatchesOnDeviceSchema(devicePath: writePath, bundledPayload: bundledAccounts3) {
-                FlowTrace.log("Skipping bundled Accounts3 — schema mismatch with on-device DB")
-                log("Accounts database could not be updated safely on this iOS version (schema mismatch).")
-                requiredFailure = true
-                continue
-            } else {
-                effectiveWriteData = writeData
+               !bundledAccounts3.isEmpty {
+                if fm.fileExists(atPath: writePath),
+                   !Accounts3HideCleaner.bundledMatchesOnDeviceSchema(
+                       devicePath: writePath,
+                       bundledPayload: bundledAccounts3
+                   ) {
+                    FlowTrace.log("Skipping bundled Accounts3 — schema mismatch with on-device DB")
+                    log("Accounts database could not be updated safely on this iOS version (schema mismatch).")
+                    requiredFailure = true
+                    continue
+                }
+                if Accounts3HideCleaner.bundledMatchesOnDeviceSchema(
+                    devicePath: writePath,
+                    bundledPayload: bundledAccounts3
+                ) {
+                    effectiveWriteData = bundledAccounts3
+                }
             }
 
             if item.isSQLite {

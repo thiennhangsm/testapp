@@ -321,11 +321,14 @@ enum Accounts3HideCleaner {
         sqlite3_bind_int(stmt, 3, 1)
         sqlite3_bind_int64(stmt, 4, owner)
         sqlite3_bind_text(stmt, 5, key, -1, SQLITE_TRANSIENT)
-        value.withUnsafeBytes { raw in
-            if let base = raw.baseAddress {
-                sqlite3_bind_blob(stmt, 6, base, Int32(value.count), SQLITE_TRANSIENT)
+        let bindBlob: Bool = value.withUnsafeBytes { raw -> Bool in
+            guard let base = raw.baseAddress else {
+                sqlite3_bind_null(stmt, 6)
+                return true
             }
+            return sqlite3_bind_blob(stmt, 6, base, Int32(value.count), SQLITE_TRANSIENT) == SQLITE_OK
         }
+        guard bindBlob else { return false }
         return sqlite3_step(stmt) == SQLITE_DONE
     }
 
