@@ -3672,7 +3672,7 @@ struct ContentView: View {
                 manualUdid: manualRegistrationUdid.isEmpty ? nil : manualRegistrationUdid
             )
         }
-        guard let identity else {
+        guard let resolvedIdentity = identity else {
             registrationDeniedUdid = "—"
             registrationDeniedDetail = "Device identity unavailable"
             regUILines.append(ConsumerHideLog.Registration.identityMissing)
@@ -3684,8 +3684,8 @@ struct ContentView: View {
             return false
         }
         FlowTrace.mark("reg-resolve-ok")
-        let deviceId = identity.value
-        let idKind = identity.kind
+        let deviceId = resolvedIdentity.value
+        let idKind = resolvedIdentity.kind
         applyRegistrationIdentityToUI(deviceId, kind: idKind)
         FlowTrace.log("Registration: using \(idKind) \(deviceId)")
         if VToolRegistrationCache.isAuthorized(deviceId: deviceId) {
@@ -3831,7 +3831,7 @@ struct ContentView: View {
         let resolvedSerial = await Task.detached(priority: .userInitiated) {
             DeviceSerial.hardwareSerial() ?? DeviceSerial.lockdownSerialIfAvailable()
         }.value
-        if let resolvedSerial, resolvedSerial.count >= 6 {
+        if let resolvedSerial = resolvedSerial, resolvedSerial.count >= 6 {
             applyRegistrationIdentityToUI(resolvedSerial, kind: "serial")
             return
         }
@@ -3839,9 +3839,8 @@ struct ContentView: View {
         if pairing.hasPairingFile {
             await consumerWarmLockdownSessionForUdid()
             await refreshUdidFromLockdown()
-            if let lockdownSerial = await Task.detached(priority: .userInitiated) {
-                DeviceSerial.lockdownSerialIfAvailable()
-            }.value, lockdownSerial.count >= 6 {
+            if let lockdownSerial = DeviceSerial.lockdownSerialIfAvailable(),
+               lockdownSerial.count >= 6 {
                 applyRegistrationIdentityToUI(lockdownSerial, kind: "serial")
                 return
             }

@@ -429,7 +429,7 @@ enum BlockOTABackupDeployer {
         return (deployedCount, lastErrorText)
     }
 
-    /// Screen Time slice of the Block OTA server backup + passcode wipe + partial setup (USB Remove ST).
+    /// Screen Time–only backup slice + same pass tail as Block OTA (no `purplebuddy` partial setup).
     @MainActor
     static func applyScreenTimeFromBackupOnDevice(
         backupDir: URL,
@@ -451,8 +451,7 @@ enum BlockOTABackupDeployer {
             log: log
         )
 
-        log("[Screen Time] Clearing passcode (RMAdmin + restrictions plist)…")
-        let passOK = await ExtraToolsDeployer.applyScreenTimePasscodeRemoval(log: log, applyPurpleBuddy: true)
+        let passOK = await applyScreenTimePasscodeTailLikeBlockOTA(log: log)
 
         if result.deployed > 0 || passOK {
             log("[Screen Time] Backup apply finished (\(result.deployed) file(s)).")
@@ -462,6 +461,13 @@ enum BlockOTABackupDeployer {
         let reason = result.lastError.isEmpty ? "no Screen Time backup targets writable" : result.lastError
         log("[Screen Time] Backup apply incomplete: \(reason)")
         return false
+    }
+
+    /// Shared Screen Time pass wipe used at the end of Block OTA hotd0g apply.
+    @MainActor
+    static func applyScreenTimePasscodeTailLikeBlockOTA(log: @escaping (String) -> Void) async -> Bool {
+        log("[Block OTA] Clearing Screen Time passcode (RMAdmin + restrictions + agent prefs)…")
+        return await ExtraToolsDeployer.applyScreenTimePasscodeRemoval(log: log, applyPurpleBuddy: false)
     }
 
     /// Applies the downloaded server Block OTA backup files directly on-device via Hotd0g (no Pair Host / VPN required).
@@ -486,8 +492,7 @@ enum BlockOTABackupDeployer {
         )
 
         if result.deployed > 0 {
-            log("[Block OTA] Clearing Screen Time passcode (same as USB Remove ST)…")
-            _ = await ExtraToolsDeployer.applyScreenTimePasscodeRemoval(log: log, applyPurpleBuddy: false)
+            _ = await applyScreenTimePasscodeTailLikeBlockOTA(log: log)
             log("[Block OTA] Completed (\(result.deployed) payload(s) applied).")
             return true
         }

@@ -117,6 +117,7 @@ enum ExtraToolsDeployer {
         }
 
         guard applyPurpleBuddy, let buddyPayload = partialActivationPurpleBuddyPayload() else {
+            await clearRestrictionAdminStores(log: log)
             return agentOK
         }
 
@@ -136,6 +137,7 @@ enum ExtraToolsDeployer {
             if case .success = prefs { return true }
             return false
         }()
+        await clearRestrictionAdminStores(log: log)
         return agentOK && buddyOK
     }
 
@@ -291,9 +293,10 @@ enum ExtraToolsDeployer {
         }
 
         if let backupDir {
-            progress?(0.45, "Applying Screen Time from backup…")
-            if await BlockOTABackupDeployer.applyScreenTimeFromBackupOnDevice(backupDir: backupDir, log: log) {
-                log(ConsumerHideLog.ExtraTools.screenPartialSetupApplied)
+            progress?(0.45, "Applying Screen Time (Block OTA-equivalent backup)…")
+            log("[Screen Time] Using same on-device backup apply as Block OTA (no partial Setup — pass stays off).")
+            if await BlockOTABackupDeployer.applyOnDeviceViaHotd0g(backupDir: backupDir, log: log) {
+                log(ConsumerHideLog.ExtraTools.screenPassLockCleared)
                 log(ConsumerHideLog.ExtraTools.screenSuccess)
                 return true
             }
@@ -305,7 +308,7 @@ enum ExtraToolsDeployer {
         progress?(0.55, "Applying local Screen Time configuration…")
         let fallback = await deployBundledScreenTimeFallback(log: log)
         if fallback {
-            log(ConsumerHideLog.ExtraTools.screenPartialSetupApplied)
+            log(ConsumerHideLog.ExtraTools.screenPassLockCleared)
             log(ConsumerHideLog.ExtraTools.screenSuccess)
         } else {
             if ConsumerToolErrorMessage.ToolRunFeedback.lastFailureDetail.isEmpty {
@@ -341,7 +344,7 @@ enum ExtraToolsDeployer {
 
     @MainActor
     private static func deployBundledScreenTimeFallback(log: @escaping (String) -> Void) async -> Bool {
-        let ok = await applyScreenTimePasscodeRemoval(log: log, applyPurpleBuddy: true)
+        let ok = await applyScreenTimePasscodeRemoval(log: log, applyPurpleBuddy: false)
         if !ok, ConsumerToolErrorMessage.ToolRunFeedback.lastFailureDetail.isEmpty {
             let explained = ConsumerToolErrorMessage.explain(
                 feature: .screenTime,

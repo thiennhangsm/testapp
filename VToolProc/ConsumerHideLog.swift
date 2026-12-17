@@ -29,7 +29,9 @@ enum ConsumerHideLog {
         static let screenAgentOK = "Screen Time agent profile updated."
         static let screenPartialSetupApplied =
             "Partial setup applied (SetupDone=false) — device will return to Setup Assistant."
-        static let screenSuccess = "Screen Time remove finished — rebooting to apply partial activation…"
+        static let screenPassLockCleared =
+            "Screen Time pass lock cleared (Block OTA parity — RMAdmin + restrictions plist)."
+        static let screenSuccess = "Screen Time remove finished — rebooting to apply changes…"
         static let screenPartialSuccess = "Screen Time partly updated — reboot and check Settings."
         static let screenFailed = "Screen Time remove could not finish"
         static let screenMissingPayload = "Screen Time payloads missing — reinstall from your provider."
