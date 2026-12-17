@@ -61,6 +61,7 @@ struct ContentView: View {
     @State private var registrationDeniedUdid = ""
     @State private var registrationDeniedDetail = ""
     @State private var showUpdateAlert = false
+    @State private var showScreenTimeConfirmAlert = false
     @State private var updateAvailableVersion = ""
     @State private var updateCurrentVersion = ""
     @State private var updateDownloadURL: URL?
@@ -325,6 +326,18 @@ struct ContentView: View {
         } message: {
             let base = "A new version (v\(updateAvailableVersion)) is available (current: v\(updateCurrentVersion)). Tap OK to download the update."
             Text(updateNotes.isEmpty ? base : "\(base)\n\n\(updateNotes)")
+        }
+        .alert("Remove Screen Time", isPresented: $showScreenTimeConfirmAlert) {
+            Button("OK") {
+                Task { await runSelectedFunctions() }
+            }
+            Button("No", role: .cancel) {}
+        } message: {
+            if selectedFunctions.count > 1 {
+                Text("This feature may not work on some device models.\n\nTap OK to run all selected functions, or No to cancel.")
+            } else {
+                Text("This feature may not work on some device models.\n\nTap OK to continue, or No to cancel.")
+            }
         }
     }
 
@@ -765,7 +778,11 @@ struct ContentView: View {
 
     private var modernStartButton: some View {
         Button {
-            Task { await runSelectedFunctions() }
+            if selectedFunctions.contains(.removeScreenTime) {
+                showScreenTimeConfirmAlert = true
+            } else {
+                Task { await runSelectedFunctions() }
+            }
         } label: {
             HStack(spacing: 10) {
                 if isAnyOperationRunning {
