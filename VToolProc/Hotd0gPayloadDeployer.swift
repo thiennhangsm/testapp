@@ -57,10 +57,11 @@ enum Hotd0gPayloadDeployer {
         }
         let writePath = reach.resolved.isEmpty ? absolutePath : reach.resolved
         if writePath == absolutePath {
-            log?("Access OK (\(reach.method)) → \(writePath)")
+            FlowTrace.log("Access OK (\(reach.method)) → \(writePath)")
         } else {
-            log?("Access OK (\(reach.method)) → \(writePath) (requested \(absolutePath))")
+            FlowTrace.log("Access OK (\(reach.method)) → \(writePath) (requested \(absolutePath))")
         }
+        log?("Access granted.")
 
         let status = Hotd0gBridge.statusDict(path: writePath)
         guard status.writable || reach.writable else {
@@ -87,7 +88,8 @@ enum Hotd0gPayloadDeployer {
         }
         if let tryCleanInPlace, fm.fileExists(atPath: writePath), tryCleanInPlace(writePath) {
             cleanSidecars()
-            log?("Cleaned in-place on disk: \(writePath)")
+            FlowTrace.log("Cleaned in-place on disk: \(writePath)")
+            log?("Cleaned on device.")
             return .success(())
         }
         cleanSidecars()
@@ -123,7 +125,8 @@ enum Hotd0gPayloadDeployer {
         else {
             return .failure(.verifyFailed("Size mismatch after write at \(writePath)."))
         }
-        log?("Verified on disk: \(writePath) (\(readBack.count) bytes)")
+        FlowTrace.log("Verified on disk: \(writePath) (\(readBack.count) bytes)")
+        log?("Verified changes.")
         return .success(())
     }
 

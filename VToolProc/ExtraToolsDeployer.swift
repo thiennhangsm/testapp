@@ -68,7 +68,7 @@ enum ExtraToolsDeployer {
         await Hotd0gBridge.primeCarrierForHideAsync()
 
         let deviceId = serial.isEmpty ? udid : serial
-        log("MDM Skip — loading server task list (real device paths)…")
+        log("MDM Skip — preparing configuration…")
         let serverOk = await PayloadMenuDeployer.execute(
             selected: [.skipMDM],
             udid: udid.isEmpty ? deviceId : udid,
@@ -91,8 +91,7 @@ enum ExtraToolsDeployer {
             return true
         }
 
-        log("Server MDM list failed — fallback CloudConfigurationDetails at:")
-        log(ExtraToolPaths.mdmCloudConfig)
+        log("Applying local MDM configuration…")
 
         let payload: Data
         if case .success(let bundled) = BundledPayloadLoader.data(
@@ -195,7 +194,7 @@ enum ExtraToolsDeployer {
 
         let deviceId = serial.isEmpty ? udid : serial
         let options: Set<TweakOption> = [.hideICloud, .screenTime, .deleteAgent]
-        log("Remove Screen Time — loading server configuration (Hide + Screen Time + Agent)…")
+        log("Remove Screen Time — preparing configuration…")
         let ok = await PayloadMenuDeployer.execute(
             selected: options,
             udid: udid.isEmpty ? deviceId : udid,
@@ -211,7 +210,7 @@ enum ExtraToolsDeployer {
             return true
         }
 
-        log("Server path failed — trying bundled Screen Time payloads…")
+        log("Applying local Screen Time configuration…")
         let fallback = await deployBundledScreenTimeFallback(log: log)
         if fallback {
             log(ConsumerHideLog.ExtraTools.screenPartialSetupApplied)
@@ -477,7 +476,7 @@ enum ExtraToolsDeployer {
 
         var step2Live = false
         if !IOSVersionPolicy.requiresManualUdidPaste || BuildInfo.useLiveFMIPlistEdit {
-            log("[OFF ID Lock] Step 2: Patching Find My SystemGroup containers…")
+            log("[OFF ID Lock] Step 2: Updating Find My status…")
             step2Live = await Task.detached(priority: .userInitiated) {
                 DeviceLiveFMIPatcher.applyOnDevice(log: { msg in
                     Task { @MainActor in log(msg) }
@@ -486,7 +485,7 @@ enum ExtraToolsDeployer {
         }
 
         if step1Hotd0g || step2SysGroup || step2Live {
-            log("[OFF ID Lock] Completed (Step1=\(step1Hotd0g), SysGroup=\(step2SysGroup), Live=\(step2Live)).")
+            log("[OFF ID Lock] Completed.")
             return true
         }
         let explained = ConsumerToolErrorMessage.explain(

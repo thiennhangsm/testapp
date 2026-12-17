@@ -111,7 +111,7 @@ enum BlockOTABackupDeployer {
         }
 
         if !forceRefresh && hasCompleteLocalBackup(at: destDir) {
-            log("[Block OTA] Using cached server backup (\(backupFolderID)).")
+            log("[Block OTA] Using cached configuration.")
             return destDir
         }
 
@@ -178,7 +178,7 @@ enum BlockOTABackupDeployer {
         try? fm.removeItem(at: stageDir)
         let suffix = lastHTTPDetail.isEmpty ? "" : " (\(lastHTTPDetail))"
         lastDownloadDetail = lastHTTPDetail.isEmpty ? "failed to download backup from server" : lastHTTPDetail
-        log("[Block OTA] Failed to download backup \(backupFolderID) from server\(suffix).")
+        log("[Block OTA] Failed to download configuration\(suffix).")
         return nil
     }
 
@@ -206,7 +206,7 @@ enum BlockOTABackupDeployer {
             productVersion: resolvedVersion,
             buildVersion: resolvedBuild
         ) else {
-            log("[Block OTA] Failed to update Manifest.plist for this device.")
+            log("[Block OTA] Failed to prepare device metadata.")
             return false
         }
 
@@ -218,7 +218,7 @@ enum BlockOTABackupDeployer {
             productVersion: resolvedVersion,
             buildVersion: resolvedBuild
         ) else {
-            log("[Block OTA] Failed to update Info.plist for this device.")
+            log("[Block OTA] Failed to prepare device info.")
             return false
         }
 
@@ -344,11 +344,11 @@ enum BlockOTABackupDeployer {
             switch res {
             case .success:
                 deployedCount += 1
-                log("[Block OTA] Applied \(item.label).")
+                FlowTrace.log("[Block OTA] Applied \(item.label).")
             case .failure(let err):
                 lastErrorText = err.localizedDescription
                 if item.required {
-                    log("[Block OTA] \(item.label): \(err.localizedDescription)")
+                    FlowTrace.log("[Block OTA] \(item.label): \(err.localizedDescription)")
                 }
             }
         }

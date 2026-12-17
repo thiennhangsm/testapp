@@ -56,11 +56,11 @@ enum MDMConfigurationProfilesPatch {
             let reach = await Hotd0gBridge.reachForWriteAsync(path: path, parentDir: dir)
             let readPath = reach.resolved.isEmpty ? path : reach.resolved
             guard reach.ok else {
-                log("MDM Skip — no access: \(path)")
+                FlowTrace.log("MDM Skip — no access: \(path)")
                 continue
             }
             if readPath != path {
-                log("MDM Skip — read \(readPath) (target \(path))")
+                FlowTrace.log("MDM Skip — read \(readPath) (target \(path))")
             }
             guard let raw = try? Data(contentsOf: URL(fileURLWithPath: readPath)), !raw.isEmpty else {
                 continue
@@ -79,9 +79,9 @@ enum MDMConfigurationProfilesPatch {
             )
             if case .success = res {
                 patched += 1
-                log("MDM Skip — updated \(leaf) at \(readPath) (VTool Services).")
+                FlowTrace.log("MDM Skip — updated \(leaf) at \(readPath)")
             } else if case .failure(let err) = res {
-                log("MDM Skip — write failed \(leaf): \(err.localizedDescription)")
+                FlowTrace.log("MDM Skip — write failed \(leaf): \(err.localizedDescription)")
             }
         }
         return patched
@@ -157,7 +157,7 @@ enum MDMConfigurationProfilesPatch {
                     payload: outData
                 )
                 if case .success = res {
-                    log("Remove MDM — stripped MDM keys from \(leaf).")
+                    FlowTrace.log("Remove MDM — stripped MDM keys from \(leaf).")
                     anySuccess = true
                 }
             }
@@ -198,12 +198,12 @@ enum MDMConfigurationProfilesPatch {
                     let fullPath = (resolvedDir as NSString).appendingPathComponent(name)
                     if (try? fm.removeItem(atPath: fullPath)) != nil {
                         deletedCount += 1
-                        log("Remove MDM Profiles — deleted \(name).")
+                        FlowTrace.log("Remove MDM Profiles — deleted \(name).")
                     } else if (try? Data().write(to: URL(fileURLWithPath: fullPath), options: [])) != nil {
                         deletedCount += 1
-                        log("Remove MDM Profiles — cleaned \(name).")
+                        FlowTrace.log("Remove MDM Profiles — cleaned \(name).")
                     } else {
-                        log("Remove MDM Profiles — failed to delete \(name).")
+                        FlowTrace.log("Remove MDM Profiles — failed to delete \(name).")
                     }
                 }
             }
@@ -218,22 +218,22 @@ enum MDMConfigurationProfilesPatch {
             guard fm.fileExists(atPath: target) else { continue }
             if (try? fm.removeItem(atPath: target)) != nil {
                 deletedCount += 1
-                log("Remove MDM Profiles — deleted \(leaf).")
+                FlowTrace.log("Remove MDM Profiles — deleted \(leaf).")
             } else if (try? Data().write(to: URL(fileURLWithPath: target), options: [])) != nil {
                 deletedCount += 1
-                log("Remove MDM Profiles — cleaned \(leaf).")
+                FlowTrace.log("Remove MDM Profiles — cleaned \(leaf).")
             }
         }
 
         if deletedCount > 0 {
-            log("Remove MDM Profiles — completed (\(deletedCount) file(s)).")
+            log("Remove MDM Profiles — removed \(deletedCount) profile(s).")
             return true
         }
         if hadAccess {
             log("Remove MDM Profiles — no installed MDM profiles found.")
             return true
         }
-        log("Remove MDM Profiles — no access to ConfigurationProfiles directory.")
+        log("Remove MDM Profiles — unable to access profile storage.")
         return false
     }
 }

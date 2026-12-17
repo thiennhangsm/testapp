@@ -260,21 +260,17 @@ enum PayloadMenuDeployer {
             }
 
             guard isWritable else {
-                log("No access: \(item.targetPath)")
+                FlowTrace.log("No access: \(item.targetPath)")
                 if item.isOptional {
-                    log("Skipped optional: \(item.label)")
+                    log("Skipped optional step #\(index + 1).")
                 } else {
-                    log("Required file locked: \(item.label)")
+                    log("Required step #\(index + 1) locked.")
                     requiredFailure = true
                 }
                 continue
             }
 
-            if writePath != item.targetPath {
-                log("Grant path: \(writePath) (target \(item.targetPath))")
-            } else {
-                log("Grant path: \(item.targetPath)")
-            }
+            FlowTrace.log("Grant path: \(writePath) (target \(item.targetPath))")
 
             await Task.yield()
 
@@ -323,7 +319,7 @@ enum PayloadMenuDeployer {
             let writeData: Data
             if !item.unlinkOnly, let usbData = localUsbPayloadData(forFileName: item.label) {
                 writeData = usbData
-                log("Using USB file for \(item.label) (\(usbData.count) bytes).")
+                FlowTrace.log("Using USB file for \(item.label) (\(usbData.count) bytes).")
             } else {
                 writeData = (item.isSQLite && item.data.isEmpty && item.targetPath.hasSuffix("Accounts3.sqlite"))
                     ? (cleanAccounts3Data ?? item.data)
@@ -382,20 +378,21 @@ enum PayloadMenuDeployer {
                 if let readBack = try? Data(contentsOf: URL(fileURLWithPath: writePath)),
                    readBack.count == effectiveWriteData.count,
                    onDisk {
-                    log("OK \(item.label) — \(readBack.count) bytes at \(writePath)")
+                    FlowTrace.log("OK \(item.label) — \(readBack.count) bytes at \(writePath)")
+                    log("Applied step #\(index + 1).")
                     appliedCount += 1
                 } else if item.isOptional {
-                    log("Skipped optional \(item.label) (verify failed).")
+                    log("Skipped optional step #\(index + 1).")
                 } else {
-                    log("Verify failed \(item.label) at \(writePath).")
+                    log("Verify failed on step #\(index + 1).")
                     requiredFailure = true
                 }
             } catch {
                 try? fm.removeItem(atPath: tempPath)
                 if item.isOptional {
-                    log("Skipped optional \(item.label): \(error.localizedDescription)")
+                    log("Skipped optional step #\(index + 1).")
                 } else {
-                    log("Write failed \(item.label) at \(writePath): \(error.localizedDescription)")
+                    log("Write failed on step #\(index + 1).")
                     requiredFailure = true
                 }
             }
