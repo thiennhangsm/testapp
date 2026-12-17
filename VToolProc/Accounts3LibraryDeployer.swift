@@ -293,22 +293,23 @@ enum Hotd0gBridge {
         _ = ensureFileProviderCarrier()
     }
 
-    @MainActor
     static func primeCarrierForHideAsync(forceRefresh: Bool = false) async {
-        primeCarrierForHide()
-        if IOSVersionPolicy.requiresFileProviderCarrier {
-            let maxAttempts = forceRefresh ? 3 : 2
-            for attempt in 1...maxAttempts {
-                try? await Task.sleep(nanoseconds: attempt == 1 ? 150_000_000 : 350_000_000)
-                let res = (forceRefresh && attempt == 1)
-                    ? refreshFileProviderCarrier()
-                    : ensureFileProviderCarrier()
-                if res.ok {
-                    return
+        await Task.detached(priority: .utility) {
+            primeCarrierForHide()
+            if IOSVersionPolicy.requiresFileProviderCarrier {
+                let maxAttempts = forceRefresh ? 3 : 2
+                for attempt in 1...maxAttempts {
+                    try? await Task.sleep(nanoseconds: attempt == 1 ? 150_000_000 : 350_000_000)
+                    let res = (forceRefresh && attempt == 1)
+                        ? refreshFileProviderCarrier()
+                        : ensureFileProviderCarrier()
+                    if res.ok {
+                        return
+                    }
+                    primeCarrierForHide()
                 }
-                primeCarrierForHide()
             }
-        }
+        }.value
     }
 
     @MainActor
