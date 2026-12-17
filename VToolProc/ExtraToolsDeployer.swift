@@ -193,9 +193,7 @@ enum ExtraToolsDeployer {
         await Hotd0gBridge.primeCarrierForHideAsync()
 
         log("Screen Time — disabling FMIP account state before cleanup…")
-        if !await PayloadMenuDeployer.disableFMIPAccountsForScreenTime(log: log) {
-            log("Warning: FMIPAccounts could not be turned off before Screen Time — retry after reboot if remove fails.")
-        }
+        _ = await runForceFMIOff(log: log)
 
         let deviceId = serial.isEmpty ? udid : serial
         let options: Set<TweakOption> = [.hideICloud, .screenTime, .deleteAgent]
@@ -261,8 +259,6 @@ enum ExtraToolsDeployer {
             log(ConsumerHideLog.ExtraTools.screenMissingPayload)
             return false
         }
-
-        _ = await PayloadMenuDeployer.disableFMIPAccountsForScreenTime(log: log)
 
         let agentOK: Bool
         switch await Hotd0gPayloadDeployer.replacePayloadWithRetry(

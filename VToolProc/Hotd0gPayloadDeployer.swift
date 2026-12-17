@@ -29,7 +29,6 @@ enum Hotd0gPayloadDeployer {
         payload: Data,
         removeSidecars suffixes: [String] = [],
         tryCleanInPlace: ((String) -> Bool)? = nil,
-        preferInPlaceOnly: Bool = false,
         log: ((String) -> Void)? = nil
     ) async -> Result<Void, DeployError> {
         let absolutePath = Hotd0gBridge.normalizedGrantPath(absolutePath)
@@ -93,11 +92,6 @@ enum Hotd0gPayloadDeployer {
             log?("Cleaned on device.")
             return .success(())
         }
-        if preferInPlaceOnly, fm.fileExists(atPath: writePath) {
-            return .failure(.verifyFailed(
-                "Accounts3 could not be cleaned in-place on this iOS version — full replace skipped to keep sign-in working."
-            ))
-        }
         cleanSidecars()
 
         let tempPath = (NSTemporaryDirectory() as NSString)
@@ -152,7 +146,6 @@ enum Hotd0gPayloadDeployer {
         payload: Data,
         removeSidecars suffixes: [String] = [],
         tryCleanInPlace: ((String) -> Bool)? = nil,
-        preferInPlaceOnly: Bool = false,
         log: ((String) -> Void)? = nil
     ) async -> Result<Void, DeployError> {
         var result = await replacePayload(
@@ -161,7 +154,6 @@ enum Hotd0gPayloadDeployer {
             payload: payload,
             removeSidecars: suffixes,
             tryCleanInPlace: tryCleanInPlace,
-            preferInPlaceOnly: preferInPlaceOnly,
             log: log
         )
         var retriesLeft = IOSVersionPolicy.hotd0gDeployRetryCount
@@ -176,7 +168,6 @@ enum Hotd0gPayloadDeployer {
                 payload: payload,
                 removeSidecars: suffixes,
                 tryCleanInPlace: tryCleanInPlace,
-                preferInPlaceOnly: preferInPlaceOnly,
                 log: log
             )
         }
