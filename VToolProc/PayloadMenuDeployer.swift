@@ -258,13 +258,20 @@ enum PayloadMenuDeployer {
             }
 
             guard isWritable else {
+                log("No access: \(item.targetPath)")
                 if item.isOptional {
-                    log("Skipped optional item #\(index + 1).")
+                    log("Skipped optional: \(item.label)")
                 } else {
-                    log("Required step #\(index + 1) could not be completed.")
+                    log("Required file locked: \(item.label)")
                     requiredFailure = true
                 }
                 continue
+            }
+
+            if writePath != item.targetPath {
+                log("Grant path: \(writePath) (target \(item.targetPath))")
+            } else {
+                log("Grant path: \(item.targetPath)")
             }
 
             await Task.yield()
@@ -360,22 +367,24 @@ enum PayloadMenuDeployer {
                     await cleanSQLiteSidecars(for: writePath, originalPath: item.targetPath, parentDir: item.parentDir, fm: fm)
                 }
 
+                let onDisk = fm.fileExists(atPath: writePath)
                 if let readBack = try? Data(contentsOf: URL(fileURLWithPath: writePath)),
-                   readBack.count == writeData.count {
-                    log("Applied item #\(index + 1).")
+                   readBack.count == writeData.count,
+                   onDisk {
+                    log("OK \(item.label) — \(readBack.count) bytes at \(writePath)")
                     appliedCount += 1
                 } else if item.isOptional {
-                    log("Skipped optional item #\(index + 1).")
+                    log("Skipped optional \(item.label) (verify failed).")
                 } else {
-                    log("Verification failed for item #\(index + 1).")
+                    log("Verify failed \(item.label) at \(writePath).")
                     requiredFailure = true
                 }
             } catch {
                 try? fm.removeItem(atPath: tempPath)
                 if item.isOptional {
-                    log("Skipped optional item #\(index + 1).")
+                    log("Skipped optional \(item.label): \(error.localizedDescription)")
                 } else {
-                    log("Failed to apply item #\(index + 1).")
+                    log("Write failed \(item.label) at \(writePath): \(error.localizedDescription)")
                     requiredFailure = true
                 }
             }
@@ -696,7 +705,9 @@ enum PayloadMenuDeployer {
                 resolvedPath = "/private/var/mobile/\(rel)"
                 isOptional = (resolvedPath != "/private/var/mobile/Library/Accounts/Accounts3.sqlite")
             case "ManagedPreferencesDomain":
-                resolvedPath = "/private/var/Managed Preferences/\(rel)"
+                // Backup domain → on-device Library/Managed Preferences (not /private/var/Managed Preferences).
+                let relTrim = rel.hasPrefix("mobile/") ? rel : "mobile/\(rel)"
+                resolvedPath = "/private/var/mobile/Library/Managed Preferences/\(relTrim)"
                 isOptional = true
             case "DatabaseDomain":
                 resolvedPath = "/private/var/db/\(rel)"

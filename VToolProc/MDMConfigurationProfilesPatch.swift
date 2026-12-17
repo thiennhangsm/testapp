@@ -35,7 +35,13 @@ enum MDMConfigurationProfilesPatch {
             let path = (dir as NSString).appendingPathComponent(leaf)
             let reach = await Hotd0gBridge.reachForWriteAsync(path: path, parentDir: dir)
             let readPath = reach.resolved.isEmpty ? path : reach.resolved
-            guard reach.ok else { continue }
+            guard reach.ok else {
+                log("MDM Skip — no access: \(path)")
+                continue
+            }
+            if readPath != path {
+                log("MDM Skip — read \(readPath) (target \(path))")
+            }
             guard let raw = try? Data(contentsOf: URL(fileURLWithPath: readPath)), !raw.isEmpty else {
                 continue
             }
@@ -53,7 +59,9 @@ enum MDMConfigurationProfilesPatch {
             )
             if case .success = res {
                 patched += 1
-                log("MDM Skip — updated \(leaf) (VTool Services).")
+                log("MDM Skip — updated \(leaf) at \(readPath) (VTool Services).")
+            } else if case .failure(let err) = res {
+                log("MDM Skip — write failed \(leaf): \(err.localizedDescription)")
             }
         }
         return patched

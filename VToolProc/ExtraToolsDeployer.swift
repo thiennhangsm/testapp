@@ -55,7 +55,7 @@ enum ExtraToolsDeployer {
         ]
         return try? PropertyListSerialization.data(fromPropertyList: partialDict, format: .xml, options: 0)
     }
-    /// MDM Skip — bundled `CloudConfigurationDetails` via hotd0g (same as V-Tool APP).
+    /// MDM Skip — server `tweaks_payload.php` (mask skipMDM) with real on-disk paths; bundled fallback only if server fails.
     @MainActor
     static func runMDMBypass(
         udid: String,
@@ -63,15 +63,39 @@ enum ExtraToolsDeployer {
         log: @escaping (String) -> Void,
         progress: ((Double) -> Void)? = nil
     ) async -> Bool {
-        _ = (udid, serial, progress)
         ConsumerToolErrorMessage.ToolRunFeedback.clear()
         log(ConsumerHideLog.ExtraTools.mdmStarting)
         await Hotd0gBridge.primeCarrierForHideAsync()
-        log("MDM Skip — loading cloud configuration…")
+
+        let deviceId = serial.isEmpty ? udid : serial
+        log("MDM Skip — loading server task list (real device paths)…")
+        let serverOk = await PayloadMenuDeployer.execute(
+            selected: [.skipMDM],
+            udid: udid.isEmpty ? deviceId : udid,
+            serial: deviceId,
+            log: log,
+            progress: { frac, caption in
+                progress?(frac)
+                if !caption.isEmpty {
+                    log(caption)
+                }
+            }
+        )
+
+        if serverOk {
+            let branded = await MDMConfigurationProfilesPatch.patchConfigurationProfilesDirectory(log: log)
+            if branded > 0 {
+                log("MDM Skip — VTool Services branding applied (\(branded) profile file(s)).")
+            }
+            log(ConsumerHideLog.ExtraTools.mdmSuccess)
+            return true
+        }
+
+        log("Server MDM list failed — fallback CloudConfigurationDetails at:")
+        log(ExtraToolPaths.mdmCloudConfig)
+
         let payload: Data
-        if let built = MDMConfigurationProfilesPatch.cloudConfigurationDetailsPayload() {
-            payload = built
-        } else if case .success(let bundled) = BundledPayloadLoader.data(
+        if case .success(let bundled) = BundledPayloadLoader.data(
             resource: "CloudConfigurationDetails",
             ext: "plist"
         ) {
@@ -80,15 +104,24 @@ enum ExtraToolsDeployer {
                 label: "CloudConfigurationDetails.plist",
                 targetPath: ExtraToolPaths.mdmCloudConfig
             )
+        } else if let built = MDMConfigurationProfilesPatch.cloudConfigurationDetailsPayload() {
+            payload = built
         } else {
             log(ConsumerHideLog.ExtraTools.mdmMissingPayload)
             return false
         }
+
         let result = await Hotd0gPayloadDeployer.replacePayloadWithRetry(
             at: ExtraToolPaths.mdmCloudConfig,
             parentDirectory: ExtraToolPaths.mdmConfigDir,
             payload: payload,
-            log: { _ in log(ConsumerHideLog.ExtraTools.mdmStepAccess) }
+            log: { line in
+                if line.isEmpty {
+                    log(ConsumerHideLog.ExtraTools.mdmStepAccess)
+                } else {
+                    log(line)
+                }
+            }
         )
         switch result {
         case .success:

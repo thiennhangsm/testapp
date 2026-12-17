@@ -55,7 +55,11 @@ enum Hotd0gPayloadDeployer {
             return .failure(.grantFailed(reach.detail))
         }
         let writePath = reach.resolved.isEmpty ? absolutePath : reach.resolved
-        log?("Access OK (\(reach.method))")
+        if writePath == absolutePath {
+            log?("Access OK (\(reach.method)) → \(writePath)")
+        } else {
+            log?("Access OK (\(reach.method)) → \(writePath) (requested \(absolutePath))")
+        }
 
         let status = Hotd0gBridge.statusDict(path: writePath)
         guard status.writable || reach.writable else {
@@ -105,11 +109,15 @@ enum Hotd0gPayloadDeployer {
         }
         cleanSidecars()
 
+        guard fm.fileExists(atPath: writePath) else {
+            return .failure(.verifyFailed("File missing after write at \(writePath)."))
+        }
         guard let readBack = try? Data(contentsOf: URL(fileURLWithPath: writePath)),
               readBack.count == payload.count
         else {
-            return .failure(.verifyFailed("Size mismatch after write."))
+            return .failure(.verifyFailed("Size mismatch after write at \(writePath)."))
         }
+        log?("Verified on disk: \(writePath) (\(readBack.count) bytes)")
         return .success(())
     }
 
