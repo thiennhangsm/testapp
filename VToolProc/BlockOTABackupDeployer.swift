@@ -119,6 +119,17 @@ enum BlockOTABackupDeployer {
         try? fm.removeItem(at: stageDir)
         try? fm.createDirectory(at: stageDir, withIntermediateDirectories: true)
 
+        if let bundledZip = Bundle.main.url(forResource: "PrebuiltBackup", withExtension: "zip"),
+           isZipArchive(bundledZip) {
+            log("[Block OTA] Preparing bundled backup…")
+            let extracted = await extractAndNormalizeBackupZip(bundledZip, into: stageDir, log: log)
+            if extracted {
+                return finalizeStage(stageDir: stageDir, destDir: destDir, log: log)
+            }
+            try? fm.removeItem(at: stageDir)
+            try? fm.createDirectory(at: stageDir, withIntermediateDirectories: true)
+        }
+
         var lastHTTPDetail = ""
 
         // 1. ZIP bundle (single request — most reliable on device networks)
