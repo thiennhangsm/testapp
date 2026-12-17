@@ -571,11 +571,11 @@ enum PayloadMenuDeployer {
 
     /// Patches standard Find My preference plists in `/private/var/mobile/Library/Preferences` to OFF via Hotd0gBridge.
     private static func patchStandardFMIPreferences(fm: FileManager) async -> Int {
-        let prefDir = "/private/var/mobile/Library/Preferences"
+        let prefDir = ObfuscatedSecrets.mobilePreferencesDirPath
         let targets = [
-            "\(prefDir)/com.apple.icloud.findmydeviced.FMIPAccounts.plist",
-            "\(prefDir)/com.apple.icloud.findmydeviced.FMIPAccounts.notbackedup.plist",
-            "\(prefDir)/com.apple.findmydeviced.plist",
+            ObfuscatedSecrets.fmipAccountsPlistPath,
+            ObfuscatedSecrets.fmipAccountsNotBackedUpPlistPath,
+            ObfuscatedSecrets.findMyDevicedPlistPath,
         ]
         let offKeys: Set<String> = [
             "fmipActive",
