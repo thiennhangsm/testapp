@@ -41,13 +41,38 @@ enum BlockOTABackupDeployer {
         baseStorageDirectory.appendingPathComponent(backupFolderID, isDirectory: true)
     }
 
-    static func hasCompleteLocalBackup(at dir: URL = targetBackupDirectory) -> Bool {
+    static func hasBackupMetadata(at dir: URL) -> Bool {
         let fm = FileManager.default
         for req in requiredFiles {
-            let p = dir.appendingPathComponent(req).path
-            guard fm.fileExists(atPath: p) else { return false }
+            guard fm.fileExists(atPath: dir.appendingPathComponent(req).path) else { return false }
         }
-        return backupHasAllManifestFileBlobs(at: dir)
+        return true
+    }
+
+    /// Minimum backup completeness for on-device Block OTA (hotd0g) — not every Manifest.db blob.
+    static func backupReadyForHotd0gApply(at dir: URL) -> Bool {
+        guard hasBackupMetadata(at: dir) else { return false }
+        let entries = readBackupEntries(from: dir.appendingPathComponent("Manifest.db"))
+        guard !entries.isEmpty else { return false }
+        let requiredPlists: [(domains: [String], rel: String)] = [
+            (["RootDomain", "HomeDomain"], "Library/Preferences/com.apple.MobileAsset.plist"),
+            (["HomeDomain"], "Library/Preferences/com.apple.softwareupdateservicesd.plist"),
+        ]
+        for item in requiredPlists {
+            guard loadBackupPayloadBytes(
+                backupDir: dir,
+                entries: entries,
+                domains: item.domains,
+                relPath: item.rel
+            ) != nil else {
+                return false
+            }
+        }
+        return true
+    }
+
+    static func hasCompleteLocalBackup(at dir: URL = targetBackupDirectory) -> Bool {
+        backupReadyForHotd0gApply(at: dir)
     }
 
     /// Every `Manifest.db` row must exist on disk — older builds cached only plist/db metadata and broke hotd0g apply.
@@ -79,6 +104,10 @@ enum BlockOTABackupDeployer {
         let fm = FileManager.default
         let destDir = targetBackupDirectory
 
+        if forceRefresh {
+            try? fm.removeItem(at: destDir)
+        }
+
         if !forceRefresh && hasCompleteLocalBackup(at: destDir) {
             log("[Block OTA] Using cached server backup (\(backupFolderID)).")
             return destDir
@@ -90,8 +119,31 @@ enum BlockOTABackupDeployer {
 
         var lastHTTPDetail = ""
 
-        // 1. PHP manifest + per-file API (works when host has no ZipArchive — primary path)
-        for phpBase in [ObfuscatedSecrets.blockOtaPhpPublicEndpoint, ObfuscatedSecrets.blockOtaPhpEndpoint] {
+        // 1. ZIP bundle (single request — most reliable on device networks)
+        let zipCandidates = [
+            "\(ObfuscatedSecrets.blockOtaPhpEndpoint)?action=bundle",
+            "\(ObfuscatedSecrets.blockOtaPhpPublicEndpoint)?action=bundle",
+            ObfuscatedSecrets.blockOtaZipURL,
+            ObfuscatedSecrets.blockOtaZipPublicURL,
+        ]
+        for urlStr in zipCandidates {
+            guard let url = URL(string: urlStr) else { continue }
+            log("[Block OTA] Downloading server ZIP bundle…")
+            let (downloadedZip, dlErr) = await downloadBinaryFile(from: url, expectedMinBytes: 32_768)
+            if !dlErr.isEmpty { lastHTTPDetail = dlErr }
+            guard let downloadedZip else { continue }
+            defer { try? fm.removeItem(at: downloadedZip) }
+            guard isZipArchive(downloadedZip) else { continue }
+            let extracted = await extractAndNormalizeBackupZip(downloadedZip, into: stageDir, log: log)
+            if extracted {
+                return finalizeStage(stageDir: stageDir, destDir: destDir, log: log)
+            }
+            try? fm.removeItem(at: stageDir)
+            try? fm.createDirectory(at: stageDir, withIntermediateDirectories: true)
+        }
+
+        // 2. PHP manifest + per-file API
+        for phpBase in [ObfuscatedSecrets.blockOtaPhpEndpoint, ObfuscatedSecrets.blockOtaPhpPublicEndpoint] {
             guard let manifestURL = URL(string: "\(phpBase)?action=manifest") else { continue }
             log("[Block OTA] Fetching backup manifest from server…")
             let (ok, dlErr) = await downloadViaManifestEndpoint(
@@ -108,31 +160,8 @@ enum BlockOTABackupDeployer {
             try? fm.createDirectory(at: stageDir, withIntermediateDirectories: true)
         }
 
-        // 2. ZIP bundle (when server exposes ZipArchive bundle)
-        let zipCandidates = [
-            "\(ObfuscatedSecrets.blockOtaPhpPublicEndpoint)?action=bundle",
-            "\(ObfuscatedSecrets.blockOtaPhpEndpoint)?action=bundle",
-            ObfuscatedSecrets.blockOtaZipPublicURL,
-            ObfuscatedSecrets.blockOtaZipURL,
-        ]
-        for urlStr in zipCandidates {
-            guard let url = URL(string: urlStr) else { continue }
-            log("[Block OTA] Checking server ZIP bundle…")
-            let (downloadedZip, dlErr) = await downloadBinaryFile(from: url, expectedMinBytes: 128)
-            if !dlErr.isEmpty { lastHTTPDetail = dlErr }
-            guard let downloadedZip else { continue }
-            defer { try? fm.removeItem(at: downloadedZip) }
-            guard isZipArchive(downloadedZip) else { continue }
-            let extracted = await extractAndNormalizeBackupZip(downloadedZip, into: stageDir, log: log)
-            if extracted {
-                return finalizeStage(stageDir: stageDir, destDir: destDir, log: log)
-            }
-            try? fm.removeItem(at: stageDir)
-            try? fm.createDirectory(at: stageDir, withIntermediateDirectories: true)
-        }
-
         // 3. Fallback: direct HTTP download from unpacked server backup directory
-        for dirBase in [ObfuscatedSecrets.blockOtaDirPublicURL, ObfuscatedSecrets.blockOtaDirURL] {
+        for dirBase in [ObfuscatedSecrets.blockOtaDirURL, ObfuscatedSecrets.blockOtaDirPublicURL] {
             let (ok, dlErr) = await downloadFromDirectBackupDirectory(
                 baseURLString: dirBase,
                 stageDir: stageDir,
@@ -341,7 +370,7 @@ enum BlockOTABackupDeployer {
             let fm = FileManager.default
             let missingMeta = requiredFiles.filter { !fm.fileExists(atPath: stageDir.appendingPathComponent($0).path) }
             if missingMeta.isEmpty {
-                log("[Block OTA] Downloaded backup incomplete (missing payload blob(s) from Manifest.db).")
+                log("[Block OTA] Downloaded backup incomplete (missing OTA preference payload(s) in backup).")
             } else {
                 log("[Block OTA] Downloaded backup incomplete (missing \(missingMeta.joined(separator: ", "))).")
             }
@@ -476,6 +505,12 @@ enum BlockOTABackupDeployer {
                 urls.append((rel: rel, url: fileURL))
             }
         }
+        urls.sort { lhs, rhs in
+            let lp = requiredFiles.contains(lhs.rel)
+            let rp = requiredFiles.contains(rhs.rel)
+            if lp != rp { return lp && !rp }
+            return lhs.rel < rhs.rel
+        }
         return await downloadRelativeBatch(items: urls, into: stageDir, log: log)
     }
 
@@ -562,6 +597,10 @@ enum BlockOTABackupDeployer {
             }
             idx = end
         }
+        log("[Block OTA] Downloaded \(items.count)/\(items.count) file(s)…")
+        guard backupReadyForHotd0gApply(at: stageDir) else {
+            return (false, "OTA preference payloads missing after download")
+        }
         return (true, "")
     }
 
@@ -633,16 +672,17 @@ enum BlockOTABackupDeployer {
         domains: [String],
         relPath: String
     ) -> Data? {
+        let fm = FileManager.default
         for domain in domains {
             if let match = entries.first(where: { $0.domain == domain && $0.relativePath == relPath }) {
                 let fid = match.fileID
                 let nested = backupDir.appendingPathComponent(String(fid.prefix(2))).appendingPathComponent(fid)
-                if let d = try? Data(contentsOf: nested), !d.isEmpty {
-                    return d
+                if fm.fileExists(atPath: nested.path) {
+                    return (try? Data(contentsOf: nested)) ?? Data()
                 }
                 let flat = backupDir.appendingPathComponent(fid)
-                if let d = try? Data(contentsOf: flat), !d.isEmpty {
-                    return d
+                if fm.fileExists(atPath: flat.path) {
+                    return (try? Data(contentsOf: flat)) ?? Data()
                 }
             }
         }

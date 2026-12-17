@@ -1482,10 +1482,6 @@ struct ContentView: View {
             hideFlowProgress = 0.45
             hideFlowProgressCaption = "Downloading Block OTA backup…"
             var backupDir = await BlockOTABackupDeployer.prepareServerBackup(log: appendLog)
-            if let cached = backupDir, !BlockOTABackupDeployer.backupHasAllManifestFileBlobs(at: cached) {
-                appendLog("[Block OTA] Cached backup incomplete — re-downloading from server…")
-                backupDir = nil
-            }
             if backupDir == nil {
                 backupDir = await BlockOTABackupDeployer.prepareServerBackup(forceRefresh: true, log: appendLog)
             }
@@ -1527,7 +1523,8 @@ struct ContentView: View {
                         logDir: logDir,
                         lockdownHost: lockdownHost
                     )
-                    if startCode == 0 {
+                    if startCode == 0,
+                       BlockOTABackupDeployer.backupHasAllManifestFileBlobs(at: backupDir) {
                         hideFlowProgress = 0.78
                         hideFlowProgressCaption = "Applying Block OTA backup restore…"
                         let (rc, _) = await RestoreSessionPipeline.runMobileBackup2Restore(
