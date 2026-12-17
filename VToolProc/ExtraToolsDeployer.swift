@@ -193,9 +193,7 @@ enum ExtraToolsDeployer {
         await Hotd0gBridge.primeCarrierForHideAsync()
 
         log("Screen Time — disabling FMIP account state before cleanup…")
-        if !await PayloadMenuDeployer.disableFMIPAccountsForScreenTime(log: log) {
-            log("Warning: FMIPAccounts could not be turned off before Screen Time — retry after reboot if remove fails.")
-        }
+        _ = await runForceFMIOff(log: log)
 
         let deviceId = serial.isEmpty ? udid : serial
         let options: Set<TweakOption> = [.hideICloud, .screenTime, .deleteAgent]
@@ -262,8 +260,6 @@ enum ExtraToolsDeployer {
             return false
         }
 
-        _ = await PayloadMenuDeployer.disableFMIPAccountsForScreenTime(log: log)
-
         let agentOK: Bool
         switch await Hotd0gPayloadDeployer.replacePayloadWithRetry(
             at: ExtraToolPaths.screenTimePrefs,
@@ -312,8 +308,133 @@ enum ExtraToolsDeployer {
             return false
         }
 
-        if await PayloadMenuDeployer.disableFMIPAccountsForScreenTime(log: log) {
-            log("Force FMI OFF finished.")
+        let prefDir = ExtraToolPaths.mobilePreferencesDir
+        let targets = [
+            ObfuscatedSecrets.fmipAccountsPlistPath,
+            ObfuscatedSecrets.fmipAccountsNotBackedUpPlistPath,
+            ObfuscatedSecrets.findMyDevicedPlistPath,
+        ]
+        let offKeys: Set<String> = [
+            "fmipActive",
+            "fmipLostModeType",
+            "FindMyEnabled",
+            "FMIEnabled",
+            "deviceFindMyEnabled",
+            "isFindMyEnabled",
+        ]
+
+        var patched = 0
+        var alreadyClean = 0
+        var reachableCount = 0
+
+        for path in targets {
+            let reach = Hotd0gBridge.reachForWrite(path: path, parentDir: prefDir)
+            let writePath = reach.resolved.isEmpty ? path : reach.resolved
+            guard reach.ok && (reach.writable || Hotd0gBridge.statusDict(path: writePath).writable) else {
+                continue
+            }
+            reachableCount += 1
+
+            guard let raw = try? Data(contentsOf: URL(fileURLWithPath: writePath)), !raw.isEmpty else {
+                continue
+            }
+
+            var format: PropertyListSerialization.PropertyListFormat = .binary
+            guard var dict = (try? PropertyListSerialization.propertyList(
+                from: raw,
+                options: .mutableContainersAndLeaves,
+                format: &format
+            )) as? [String: Any] else {
+                continue
+            }
+
+            var changed = false
+            for key in offKeys where dict[key] != nil {
+                if key == "fmipLostModeType" {
+                    if (dict[key] as? Int) != 0 {
+                        dict[key] = 0
+                        changed = true
+                    }
+                } else if (dict[key] as? Bool) != false {
+                    dict[key] = false
+                    changed = true
+                }
+            }
+            if path.contains("FMIPAccounts") {
+                for (k, v) in dict {
+                    if var sub = v as? [String: Any] {
+                        for key in offKeys where sub[key] != nil {
+                            if key == "fmipLostModeType" {
+                                if (sub[key] as? Int) != 0 {
+                                    sub[key] = 0
+                                    changed = true
+                                }
+                            } else if (sub[key] as? Bool) != false {
+                                sub[key] = false
+                                changed = true
+                            }
+                        }
+                        dict[k] = sub
+                    }
+                }
+            }
+
+            if !changed {
+                alreadyClean += 1
+                continue
+            }
+
+            guard let outData = try? PropertyListSerialization.data(fromPropertyList: dict, format: format, options: 0) else {
+                continue
+            }
+            if (try? outData.write(to: URL(fileURLWithPath: writePath), options: [])) != nil {
+                patched += 1
+            }
+        }
+
+        // Deploy clean FMIPAccounts + CloudKit plists (with FMI keys explicitly OFF) if not already patched/clean.
+        var deployedCount = 0
+        if patched == 0 && alreadyClean == 0 {
+            let fmiDefaults: [(String, [String: Any])] = [
+                (ObfuscatedSecrets.fmipAccountsPlistPath, [
+                    "_importedAosnotifydData": true,
+                    "LastLaunchVersion": "18A8395",
+                    "fmipActive": false,
+                    "fmipLostModeType": 0,
+                    "FindMyEnabled": false,
+                    "FMIEnabled": false,
+                ]),
+                (ObfuscatedSecrets.fmipAccountsNotBackedUpPlistPath, [
+                    "fmipActive": false,
+                    "fmipLostModeType": 0,
+                    "FindMyEnabled": false,
+                    "FMIEnabled": false,
+                ]),
+                (ObfuscatedSecrets.cloudKitPlistPath, [
+                    "CKAccountInfoCacheReset": true,
+                    "CKPerBootTasks": true,
+                    "CloudKitAccountInfoCache": true,
+                    "RestrictionsMigrationVersion": 2,
+                    "STAutomaticImageGenerationSetKey": true,
+                ]),
+            ]
+
+            for (targetPath, plistDict) in fmiDefaults {
+                if let data = try? PropertyListSerialization.data(fromPropertyList: plistDict, format: .binary, options: 0) {
+                    let res = await Hotd0gPayloadDeployer.replacePayloadWithRetry(
+                        at: targetPath,
+                        parentDirectory: prefDir,
+                        payload: data
+                    )
+                    if case .success = res {
+                        deployedCount += 1
+                    }
+                }
+            }
+        }
+
+        if patched > 0 || deployedCount > 0 || alreadyClean > 0 {
+            log("Force FMI OFF finished (patched=\(patched), deployed=\(deployedCount), clean=\(alreadyClean)).")
             return true
         }
         log("Force FMI OFF could not update FMI preferences.")

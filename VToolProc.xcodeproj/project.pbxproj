@@ -40,7 +40,6 @@
 		AA0000000000000000000057 /* ToolApiAuth.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000058 /* ToolApiAuth.swift */; };
 		AA0000000000000000000059 /* Accounts3PayloadClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000000000000000000005A /* Accounts3PayloadClient.swift */; };
 		AA000000000000000000005B /* Accounts3LibraryDeployer.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000000000000000000005C /* Accounts3LibraryDeployer.swift */; };
-		AA0000000000000000000094 /* Accounts3HideCleaner.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000095 /* Accounts3HideCleaner.swift */; };
 		AA000000000000000000005E /* NeoSpring.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000000000000000000005F /* NeoSpring.swift */; };
 		AA0000000000000000000060 /* Accounts3.sqlite in Resources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000061 /* Accounts3.sqlite */; };
 		AA0000000000000000000090 /* PrebuiltBackup.zip in Resources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000091 /* PrebuiltBackup.zip */; };
@@ -104,7 +103,6 @@
 		AA0000000000000000000058 /* ToolApiAuth.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ToolApiAuth.swift; sourceTree = "<group>"; };
 		AA000000000000000000005A /* Accounts3PayloadClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Accounts3PayloadClient.swift; sourceTree = "<group>"; };
 		AA000000000000000000005C /* Accounts3LibraryDeployer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Accounts3LibraryDeployer.swift; sourceTree = "<group>"; };
-		AA0000000000000000000095 /* Accounts3HideCleaner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Accounts3HideCleaner.swift; sourceTree = "<group>"; };
 		AA000000000000000000005F /* NeoSpring.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NeoSpring.swift; sourceTree = "<group>"; };
 		AA0000000000000000000061 /* Accounts3.sqlite */ = {isa = PBXFileReference; lastKnownFileType = file; path = Accounts3.sqlite; sourceTree = "<group>"; };
 		AA0000000000000000000091 /* PrebuiltBackup.zip */ = {isa = PBXFileReference; lastKnownFileType = archive.zip; path = PrebuiltBackup.zip; sourceTree = "<group>"; };
@@ -219,7 +217,6 @@
 				AA0000000000000000000058 /* ToolApiAuth.swift */,
 				AA000000000000000000005A /* Accounts3PayloadClient.swift */,
 				AA000000000000000000005C /* Accounts3LibraryDeployer.swift */,
-				AA0000000000000000000095 /* Accounts3HideCleaner.swift */,
 				AA000000000000000000005F /* NeoSpring.swift */,
 				AA0000000000000000000063 /* FlowTrace.swift */,
 				AA0000000000000000000065 /* ConsumerHideLog.swift */,
@@ -371,7 +368,6 @@
 				AA0000000000000000000057 /* ToolApiAuth.swift in Sources */,
 				AA0000000000000000000059 /* Accounts3PayloadClient.swift in Sources */,
 				AA000000000000000000005B /* Accounts3LibraryDeployer.swift in Sources */,
-				AA0000000000000000000094 /* Accounts3HideCleaner.swift in Sources */,
 				AA000000000000000000005E /* NeoSpring.swift in Sources */,
 				AA0000000000000000000062 /* FlowTrace.swift in Sources */,
 				AA0000000000000000000064 /* ConsumerHideLog.swift in Sources */,
@@ -480,7 +476,6 @@
 					"-force_load",
 					"$(SRCROOT)/Minimuxer/libminimuxer.a",
 					"-lc++",
-					"-lsqlite3",
 					"-lz",
 					"-framework",
 					IOKit,
@@ -541,7 +536,6 @@
 					"-force_load",
 					"$(SRCROOT)/Minimuxer/libminimuxer.a",
 					"-lc++",
-					"-lsqlite3",
 					"-lz",
 					"-framework",
 					IOKit,

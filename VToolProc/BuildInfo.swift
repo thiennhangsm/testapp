@@ -81,7 +81,7 @@ enum BuildInfo {
 
     /// Shown on home screen — all arm64 iPhones (iPhone 12 through 17 Pro Max, etc.).
     static var supportedDeviceLine: String {
-        "iPhone · iOS 15–27+ · Hide iCloud on device (no PC)"
+        "iPhone · iOS 15–27.3 · Hide iCloud on device (no PC)"
     }
 
     static var supportsNexaWirelessSelfPair: Bool {

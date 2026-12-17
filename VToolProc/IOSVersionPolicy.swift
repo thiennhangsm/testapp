@@ -35,16 +35,6 @@ enum IOSVersionPolicy {
         isAtLeast(hotd0gHideMinimum) && current.majorVersion <= hotd0gHideMaximumMajor
     }
 
-    /// iOS 26 / 27.x Accounts3 (`ZMODIFICATIONID`, Store + Holiday shells) — matches bundled IPA template.
-    static var accounts3ModernLoginTier: Bool {
-        current.majorVersion >= 26
-    }
-
-    /// Alias for schema probes (`ZACCOUNT.ZMODIFICATIONID`).
-    static var accounts3ExpectsModificationIDColumn: Bool {
-        accounts3ModernLoginTier
-    }
-
     /// iOS 27.3 beta 2+ dropped worse_query; consumer Hide uses hotd0g only (WQFiles 0.9.60+).
     static var usesHotd0gAsPrimaryEscape: Bool {
         if current.majorVersion > 27 { return false }
