@@ -634,6 +634,125 @@ function hide_status_device_run_logs_dir(): string
     return $dir;
 }
 
+function hide_status_laravel_sqlite_path(): ?string
+{
+    foreach ([
+        dirname(__DIR__, 3) . '/database/database.sqlite',
+        dirname(__DIR__, 2) . '/../../database/database.sqlite',
+    ] as $path) {
+        if (is_file($path)) {
+            return $path;
+        }
+    }
+    return null;
+}
+
+function hide_status_insert_telemetry_log(
+    string $tag,
+    string $level,
+    string $serial,
+    string $model,
+    string $message,
+    array $payload,
+    string $ip
+): bool {
+    $db = hide_status_laravel_sqlite_path();
+    if ($db === null) {
+        return false;
+    }
+    try {
+        $pdo = new PDO('sqlite:' . $db, null, null, [
+            PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+            PDO::ATTR_TIMEOUT => 5,
+        ]);
+        $now = gmdate('Y-m-d H:i:s');
+        $stmt = $pdo->prepare(
+            'INSERT INTO telemetry_logs (tag, level, code, model, imei, serial, message, payload_json, ip_address, created_at, updated_at)
+             VALUES (:tag, :level, :code, :model, :imei, :serial, :message, :payload_json, :ip, :created_at, :updated_at)'
+        );
+        $json = json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        $stmt->execute([
+            ':tag' => mb_substr($tag, 0, 32),
+            ':level' => mb_substr(strtoupper($level), 0, 16),
+            ':code' => '',
+            ':model' => mb_substr($model, 0, 128),
+            ':imei' => '',
+            ':serial' => mb_substr(strtoupper($serial), 0, 128),
+            ':message' => mb_substr($message, 0, 4000),
+            ':payload_json' => is_string($json) ? $json : '{}',
+            ':ip' => mb_substr($ip, 0, 45),
+            ':created_at' => $now,
+            ':updated_at' => $now,
+        ]);
+        return true;
+    } catch (Throwable $e) {
+        return false;
+    }
+}
+
+/**
+ * Push IPA run log into Laravel telemetry_logs (admin /admin/logs UI).
+ *
+ * @param array<string, mixed> $entry
+ */
+function hide_status_mirror_device_run_to_admin(array $entry): void
+{
+    $flow = (string) ($entry['flow'] ?? 'run');
+    $status = strtoupper((string) ($entry['status'] ?? 'unknown'));
+    $level = $status === 'SUCCESS' ? 'INFO' : 'ERROR';
+    $serial = strtoupper(trim((string) ($entry['serial'] ?? '')));
+    $model = trim((string) ($entry['model'] ?? 'iPhone'));
+    if ($model === '') {
+        $model = 'iPhone';
+    }
+    $ip = (string) ($entry['client_ip'] ?? hide_status_client_ip());
+    $build = trim((string) ($entry['app_build'] ?? ''));
+    $ios = trim((string) ($entry['ios'] ?? ''));
+    $caption = trim((string) ($entry['caption'] ?? $flow));
+    if ($caption === '') {
+        $caption = $flow;
+    }
+
+    $lines = [];
+    if (isset($entry['lines']) && is_array($entry['lines'])) {
+        foreach ($entry['lines'] as $line) {
+            if (is_string($line) && trim($line) !== '') {
+                $lines[] = trim($line);
+            }
+        }
+    }
+
+    $summary = sprintf(
+        '[V-Tool IPA] %s · %s%s%s',
+        $caption,
+        $status,
+        $ios !== '' ? ' | iOS ' . $ios : '',
+        $build !== '' ? ' | build ' . $build : ''
+    );
+    $payloadBase = [
+        'source' => 'device-run-log',
+        'flow' => $flow,
+        'status' => strtolower($status),
+        'app_build' => $build,
+        'ios' => $ios,
+        'line_count' => count($lines),
+    ];
+    hide_status_insert_telemetry_log('VTOOL_IPA', $level, $serial, $model, $summary, $payloadBase, $ip);
+
+    $slice = count($lines) > 35 ? array_slice($lines, -35) : $lines;
+    foreach ($slice as $line) {
+        hide_status_insert_telemetry_log(
+            'VTOOL_IPA',
+            $level,
+            $serial,
+            $model,
+            mb_substr($line, 0, 500),
+            $payloadBase + ['activity_line' => true],
+            $ip
+        );
+    }
+}
+
 /**
  * @param array<string, mixed> $body
  * @return array<string, mixed>
@@ -724,6 +843,8 @@ function hide_status_store_device_run_log(array $cfg, array $body): array
             'line_count' => count($lines),
         ]);
     }
+
+    hide_status_mirror_device_run_to_admin($entry);
 
     return [
         'ok' => true,
