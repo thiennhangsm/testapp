@@ -18,6 +18,21 @@ enum SecureStringVault {
         return String(bytes: out, encoding: .utf8) ?? ""
     }
 
+    static func decode(_ encoded: [UInt8], key buildKey: [UInt8], salt: UInt8) -> String {
+        guard !buildKey.isEmpty else { return "" }
+        var out = [UInt8]()
+        out.reserveCapacity(encoded.count)
+        var prev = salt
+        let klen = buildKey.count
+        for i in encoded.indices {
+            let cur = encoded[i]
+            let mask = buildKey[i % klen] ^ UInt8(truncatingIfNeeded: (i &* 0x45) &+ Int(salt)) ^ prev
+            out.append(cur ^ mask)
+            prev = cur
+        }
+        return String(bytes: out, encoding: .utf8) ?? ""
+    }
+
     static func decodeResource(_ data: Data) -> Data {
         guard data.count >= resourceMagic.count else { return data }
         for i in 0..<resourceMagic.count where data[data.startIndex + i] != resourceMagic[i] {
