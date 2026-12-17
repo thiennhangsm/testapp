@@ -60,7 +60,21 @@ jobs:
           status=${PIPESTATUS[0]}
           if [ "$status" -ne 0 ]; then
             echo "--- xcodebuild errors (last 40) ---"
-            grep -E 'error:|fatal error:' xcodebuild-ci.log | tail -n 40 || true
+            grep -E 'error:|fatal error:|BUILD FAILED|The following build commands failed' xcodebuild-ci.log | tail -n 40 || true
+            if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+              {
+                echo "### xcodebuild failure (exit $status)"
+                echo '```'
+                grep -E 'error:|fatal error:|BUILD FAILED|The following build commands failed' xcodebuild-ci.log | tail -n 50 || true
+                echo '```'
+                echo '```'
+                tail -n 40 xcodebuild-ci.log || true
+                echo '```'
+              } >> "$GITHUB_STEP_SUMMARY"
+            fi
+            while IFS= read -r line; do
+              echo "::error::$line"
+            done < <(grep -E 'error:|fatal error:' xcodebuild-ci.log | tail -n 15 || true)
             exit "$status"
           fi
 

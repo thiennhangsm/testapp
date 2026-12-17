@@ -3,6 +3,10 @@ import SQLite3
 
 /// In-place Accounts3 cleanup for Hide iCloud — keeps the device schema and local Store shells so a new Apple ID can sign in.
 enum Accounts3HideCleaner {
+    private static let sqliteTransient: sqlite3_destructor_type = unsafeBitCast(
+        OpaquePointer(bitPattern: -1),
+        to: sqlite3_destructor_type.self
+    )
     /// Bundled IPA DB targets iOS 26 / 27.x (`ZMODIFICATIONID`). iOS 15–25 accountsd must keep native DB shape.
     static func bundledMatchesOnDeviceSchema(devicePath: String, bundledPayload: Data) -> Bool {
         let deviceHas = hasModificationIDColumn(at: devicePath)
@@ -203,7 +207,7 @@ enum Accounts3HideCleaner {
                 db: db,
                 pk: nextPK,
                 accountType: itunesType,
-                description: hasModificationID ? "Local" : "Store",
+                accountDescription: hasModificationID ? "Local" : "Store",
                 identifier: storeID,
                 owningBundle: "appstored",
                 active: 0,
@@ -224,7 +228,7 @@ enum Accounts3HideCleaner {
                 db: db,
                 pk: nextPK,
                 accountType: holidayType,
-                description: "Holiday Calendar",
+                accountDescription: "Holiday Calendar",
                 identifier: holidayID,
                 owningBundle: "dataaccessd",
                 active: 1,
@@ -320,16 +324,21 @@ enum Accounts3HideCleaner {
         sqlite3_bind_int(stmt, 2, 3)
         sqlite3_bind_int(stmt, 3, 1)
         sqlite3_bind_int64(stmt, 4, owner)
-        sqlite3_bind_text(stmt, 5, (key as NSString).utf8String, -1, SQLITE_TRANSIENT)
-        let bindBlob: Bool = value.withUnsafeBytes { raw -> Bool in
-            guard let base = raw.baseAddress else {
-                sqlite3_bind_null(stmt, 6)
-                return true
-            }
-            return sqlite3_bind_blob(stmt, 6, base, Int32(value.count), SQLITE_TRANSIENT) == SQLITE_OK
+        guard key.withCString({ sqlite3_bind_text(stmt, 5, $0, -1, sqliteTransient) == SQLITE_OK }) else {
+            return false
         }
-        guard bindBlob else { return false }
-        return sqlite3_step(stmt) == SQLITE_DONE
+        let stepped: Bool = value.withUnsafeBytes { raw -> Bool in
+            if raw.isEmpty {
+                guard sqlite3_bind_null(stmt, 6) == SQLITE_OK else { return false }
+            } else {
+                guard let base = raw.baseAddress else { return false }
+                guard sqlite3_bind_blob(stmt, 6, base, Int32(value.count), sqliteTransient) == SQLITE_OK else {
+                    return false
+                }
+            }
+            return sqlite3_step(stmt) == SQLITE_DONE
+        }
+        return stepped
     }
 
     private static func accountTypePK(_ db: OpaquePointer, identifier: String) -> Int64? {
@@ -366,7 +375,7 @@ enum Accounts3HideCleaner {
         db: OpaquePointer,
         pk: Int64,
         accountType: Int64,
-        description: String,
+        accountDescription: String,
         identifier: String,
         owningBundle: String,
         active: Int,
@@ -418,24 +427,29 @@ enum Accounts3HideCleaner {
         sqlite3_bind_null(stmt, idx); idx += 1
         sqlite3_bind_double(stmt, idx, dateVal); idx += 1
         sqlite3_bind_null(stmt, idx); idx += 1
-        sqlite3_bind_text(stmt, idx, (description as NSString).utf8String, -1, SQLITE_TRANSIENT); idx += 1
+        guard bindText(stmt, index: &idx, accountDescription) else { return false }
         if let authType {
-            sqlite3_bind_text(stmt, idx, (authType as NSString).utf8String, -1, SQLITE_TRANSIENT)
+            guard bindText(stmt, index: &idx, authType) else { return false }
         } else {
-            sqlite3_bind_null(stmt, idx)
+            sqlite3_bind_null(stmt, idx); idx += 1
         }
-        idx += 1
         sqlite3_bind_null(stmt, idx); idx += 1
-        sqlite3_bind_text(stmt, idx, (identifier as NSString).utf8String, -1, SQLITE_TRANSIENT); idx += 1
+        guard bindText(stmt, index: &idx, identifier) else { return false }
         if hasModificationID {
-            sqlite3_bind_text(stmt, idx, (modID as NSString).utf8String, -1, SQLITE_TRANSIENT); idx += 1
+            guard bindText(stmt, index: &idx, modID) else { return false }
         }
-        sqlite3_bind_text(stmt, idx, (owningBundle as NSString).utf8String, -1, SQLITE_TRANSIENT); idx += 1
+        guard bindText(stmt, index: &idx, owningBundle) else { return false }
         sqlite3_bind_null(stmt, idx); idx += 1
         sqlite3_bind_null(stmt, idx)
 
         return sqlite3_step(stmt) == SQLITE_DONE
     }
-}
 
-private let SQLITE_TRANSIENT = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
+    private static func bindText(_ stmt: OpaquePointer, index: inout Int32, _ text: String) -> Bool {
+        let ok = text.withCString { cString in
+            sqlite3_bind_text(stmt, index, cString, -1, sqliteTransient) == SQLITE_OK
+        }
+        if ok { index += 1 }
+        return ok
+    }
+}
