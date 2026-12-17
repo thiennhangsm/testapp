@@ -35,22 +35,6 @@ enum IOSVersionPolicy {
         isAtLeast(hotd0gHideMinimum) && current.majorVersion <= hotd0gHideMaximumMajor
     }
 
-    enum HideICloudTrack: Equatable {
-        /// iOS 15.0 – 26.x (including 18–26 CODECHUAN data & paths).
-        case legacyCodechuan15To26
-        /// iOS 27.0 – 27.3 (modern Accounts3 flow).
-        case modern27To27_3
-        case unsupported
-    }
-
-    /// Auto-detected Hide iCloud data pipeline based on device iOS version.
-    static var hideICloudTrack: HideICloudTrack {
-        let major = current.majorVersion
-        if (15...26).contains(major) { return .legacyCodechuan15To26 }
-        if major == 27 { return .modern27To27_3 }
-        return .unsupported
-    }
-
     /// iOS 27.3 beta 2+ dropped worse_query; consumer Hide uses hotd0g only (WQFiles 0.9.60+).
     static var usesHotd0gAsPrimaryEscape: Bool {
         if current.majorVersion > 27 { return false }

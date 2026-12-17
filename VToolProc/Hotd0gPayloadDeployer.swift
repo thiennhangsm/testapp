@@ -52,31 +52,19 @@ enum Hotd0gPayloadDeployer {
 
         let reach = await Hotd0gBridge.reachForWriteAsync(path: absolutePath, parentDir: parentDirectory)
         FlowTrace.log("hotd0g reach ok=\(reach.ok) method=\(reach.method) writable=\(reach.writable) \(reach.detail.prefix(120))")
-        var writePath = reach.resolved.isEmpty ? absolutePath : reach.resolved
-        var isWritable = reach.ok && (reach.writable || Hotd0gBridge.statusDict(path: writePath).writable)
-        var accessMethod = reach.method
-
-        if !isWritable {
-            let grandParent = (parentDirectory as NSString).deletingLastPathComponent
-            let dirReach = await Hotd0gBridge.reachForWriteAsync(path: parentDirectory, parentDir: grandParent)
-            let resolvedDir = dirReach.resolved.isEmpty ? parentDirectory : dirReach.resolved
-            let dirStatus = Hotd0gBridge.statusDict(path: resolvedDir)
-            if dirReach.ok && (dirReach.writable || dirStatus.writable) {
-                writePath = (resolvedDir as NSString).appendingPathComponent((absolutePath as NSString).lastPathComponent)
-                isWritable = true
-                accessMethod = "\(dirReach.method)-dir"
-            } else {
-                guard reach.ok else {
-                    return .failure(.grantFailed(reach.detail))
-                }
-                return .failure(.notWritable(writePath))
-            }
+        guard reach.ok else {
+            return .failure(.grantFailed(reach.detail))
+        }
+        let writePath = reach.resolved.isEmpty ? absolutePath : reach.resolved
+        if writePath == absolutePath {
+            log?("Access OK (\(reach.method)) → \(writePath)")
+        } else {
+            log?("Access OK (\(reach.method)) → \(writePath) (requested \(absolutePath))")
         }
 
-        if writePath == absolutePath {
-            log?("Access OK (\(accessMethod)) → \(writePath)")
-        } else {
-            log?("Access OK (\(accessMethod)) → \(writePath) (requested \(absolutePath))")
+        let status = Hotd0gBridge.statusDict(path: writePath)
+        guard status.writable || reach.writable else {
+            return .failure(.notWritable(writePath))
         }
 
         let fm = FileManager.default

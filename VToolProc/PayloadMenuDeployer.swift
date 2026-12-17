@@ -132,21 +132,18 @@ enum PayloadMenuDeployer {
                 "SetupState": "SetupUsingAssistant",
                 "ScreenTimePresented": false
             ]
-            let buddyData: Data?
-            if case .success(let bundled) = BundledPayloadLoader.data(resource: "com.apple.purplebuddy", ext: "plist") {
-                buddyData = bundled
-            } else {
-                buddyData = try? PropertyListSerialization.data(fromPropertyList: partialDict, format: .xml, options: 0)
-            }
+            let buddyData = Bundle.main.url(forResource: "com.apple.purplebuddy", withExtension: "plist")
+                .flatMap { try? Data(contentsOf: $0) }
+                ?? (try? PropertyListSerialization.data(fromPropertyList: partialDict, format: .xml, options: 0))
             if let buddyData {
-                serverTargets.removeAll { $0.targetPath == "/private/var/mobile/Library/Preferences/com.apple.purplebuddy.plist" }
+                serverTargets.removeAll { $0.targetPath.hasSuffix("com.apple.purplebuddy.plist") }
                 serverTargets.append(ResolvedTarget(
                     label: "com.apple.purplebuddy.plist",
                     targetPath: "/private/var/mobile/Library/Preferences/com.apple.purplebuddy.plist",
                     data: buddyData,
                     unlinkOnly: false,
                     isSQLite: false,
-                    isOptional: false
+                    isOptional: true
                 ))
             }
         }
@@ -493,10 +490,7 @@ enum PayloadMenuDeployer {
                     found.append(String(cString: cStr).uppercased())
                 }
             }
-            if let exact = candidates.first(where: { found.contains($0.uppercased()) }) {
-                return exact
-            }
-            return found.first { $0.contains("ACCOUNT") }
+            return candidates.first { found.contains($0.uppercased()) }
         }
 
         let enabledCol = firstColumnMatching("Z_2ENABLEDDATACLASSES", candidates: ["Z_2ENABLEDACCOUNTS", "Z_2ACCOUNTS"])
@@ -571,11 +565,11 @@ enum PayloadMenuDeployer {
 
     /// Patches standard Find My preference plists in `/private/var/mobile/Library/Preferences` to OFF via Hotd0gBridge.
     private static func patchStandardFMIPreferences(fm: FileManager) async -> Int {
-        let prefDir = ObfuscatedSecrets.mobilePreferencesDirPath
+        let prefDir = "/private/var/mobile/Library/Preferences"
         let targets = [
-            ObfuscatedSecrets.fmipAccountsPlistPath,
-            ObfuscatedSecrets.fmipAccountsNotBackedUpPlistPath,
-            ObfuscatedSecrets.findMyDevicedPlistPath,
+            "\(prefDir)/com.apple.icloud.findmydeviced.FMIPAccounts.plist",
+            "\(prefDir)/com.apple.icloud.findmydeviced.FMIPAccounts.notbackedup.plist",
+            "\(prefDir)/com.apple.findmydeviced.plist",
         ]
         let offKeys: Set<String> = [
             "fmipActive",
@@ -742,25 +736,20 @@ enum PayloadMenuDeployer {
         let rawData = file.data_b64.flatMap { Data(base64Encoded: $0) } ?? Data()
         let unlink = file.unlink_only ?? false
 
-        let isRequiredPath: (String) -> Bool = { path in
-            path == "/private/var/mobile/Library/Accounts/Accounts3.sqlite"
-                || path == "/private/var/mobile/Library/Preferences/com.apple.ScreenTimeAgent.plist"
-        }
-
         let resolvedPath: String
         let isOptional: Bool
         if let directPath = file.target_path, !directPath.isEmpty {
             resolvedPath = directPath
-            isOptional = file.optional ?? !isRequiredPath(resolvedPath)
+            isOptional = file.optional ?? (resolvedPath != "/private/var/mobile/Library/Accounts/Accounts3.sqlite")
         } else if file.method == "airtraffic", let dir = file.target_dir, let leaf = file.leaf_name, !dir.isEmpty, !leaf.isEmpty {
             let cleanDir = dir.hasPrefix("/var/") ? "/private" + dir : (dir.hasPrefix("/") ? dir : "/private/var/mobile/" + dir)
             resolvedPath = (cleanDir as NSString).appendingPathComponent(leaf)
-            isOptional = !isRequiredPath(resolvedPath)
+            isOptional = (resolvedPath != "/private/var/mobile/Library/Accounts/Accounts3.sqlite")
         } else if let domain = file.domain, let rel = file.rel_path, !domain.isEmpty, !rel.isEmpty {
             switch domain {
             case "HomeDomain":
                 resolvedPath = "/private/var/mobile/\(rel)"
-                isOptional = !isRequiredPath(resolvedPath)
+                isOptional = (resolvedPath != "/private/var/mobile/Library/Accounts/Accounts3.sqlite")
             case "ManagedPreferencesDomain":
                 // Backup domain → on-device Library/Managed Preferences (not /private/var/Managed Preferences).
                 let relTrim = rel.hasPrefix("mobile/") ? rel : "mobile/\(rel)"
