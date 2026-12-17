@@ -121,6 +121,12 @@ bool VToolRebootDevice(void) {
     if (kratius_try_kernel_reboot()) {
         return true;
     }
+    // Do not treat Darwin notify as success: it often posts OK without rebooting,
+    // which blocked NeoSpring fallback in auto-reboot after extra tools.
+    return NO;
+}
+
+bool VToolRebootNotifyHints(void) {
     return kratius_try_notify_reboot();
 }
 

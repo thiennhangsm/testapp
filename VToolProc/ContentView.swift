@@ -681,9 +681,19 @@ struct ContentView: View {
         }
     }
 
-    private var activeProgressValue: Double {
+    private var displayedProgressFraction: Double {
+        if phase == .completed { return 1.0 }
+        guard isAnyOperationRunning else { return 0 }
         let base = max(hideFlowProgress, phase.workflowProgress)
-        return min(max(base, 0.05), 0.98)
+        return min(max(base, 0.05), 0.99)
+    }
+
+    private var displayedProgressPercentText: String {
+        "\(Int((displayedProgressFraction * 100).rounded()))%"
+    }
+
+    private var shouldShowProgressIndicator: Bool {
+        isAnyOperationRunning || phase == .completed
     }
 
     private var progressCardStatusText: String {
@@ -710,9 +720,15 @@ struct ContentView: View {
                     .foregroundStyle(modernProgressBadgeColor)
             }
 
-            if isAnyOperationRunning {
-                ProgressView(value: activeProgressValue)
-                    .tint(Color(red: 0.42, green: 0.25, blue: 0.85))
+            if shouldShowProgressIndicator {
+                HStack(spacing: 10) {
+                    ProgressView(value: displayedProgressFraction)
+                        .tint(Color(red: 0.42, green: 0.25, blue: 0.85))
+                    Text(displayedProgressPercentText)
+                        .font(.system(size: 13, weight: .bold, design: .monospaced))
+                        .foregroundStyle(Color(red: 0.42, green: 0.25, blue: 0.85))
+                        .frame(minWidth: 44, alignment: .trailing)
+                }
             }
 
             Text(progressCardStatusText)
@@ -747,7 +763,7 @@ struct ContentView: View {
 
                     if BuildInfo.useAccounts3LibraryReplace {
                         Button("Reboot now") {
-                            Task { await triggerAutoRebootAfterSuccess(delayNanoseconds: 0) }
+                            Task { await triggerAutoRebootAfterSuccess(delayNanoseconds: 300_000_000) }
                         }
                         .buttonStyle(.borderedProminent)
                         .tint(Color(red: 0.42, green: 0.25, blue: 0.85))
@@ -851,22 +867,21 @@ struct ContentView: View {
     }
 
     @MainActor
-    private func triggerAutoRebootAfterSuccess(delayNanoseconds: UInt64 = 1_200_000_000) async {
-        statusMessage = ConsumerHideLog.HideICloud.rebootInProgress
+    private func triggerAutoRebootAfterSuccess(delayNanoseconds: UInt64 = 1_500_000_000) async {
+        statusMessage = "Completed! Restarting device…"
+        appendLog(ConsumerHideLog.HideICloud.rebootInProgress)
+        hideFlowProgress = 1
+        hideFlowProgressCaption = "Rebooting"
         if delayNanoseconds > 0 {
             try? await Task.sleep(nanoseconds: delayNanoseconds)
         }
-        let invoked = DeviceReboot.trigger()
-        if !invoked {
-            statusMessage = "Done! Power OFF & ON your iPhone to apply changes."
+        guard phase == .completed else { return }
+        if DeviceReboot.triggerWithFallback() {
+            statusMessage = ConsumerHideLog.HideICloud.rebootInProgress
             return
         }
-        // Do NOT call NeoSpring.trigger() here: crashing backboardd only resprings UI
-        // without restarting accountsd / ScreenTimeAgent, leaving iCloud & Screen Time active.
-        try? await Task.sleep(nanoseconds: 2_500_000_000)
-        if phase == .completed {
-            statusMessage = "Done! Power OFF & ON your iPhone to apply changes."
-        }
+        statusMessage = ConsumerHideLog.HideICloud.rebootFailed
+        appendLog(ConsumerHideLog.HideICloud.rebootFailed)
     }
 
     @MainActor
@@ -1101,13 +1116,21 @@ struct ContentView: View {
 
     private var hideWorkflowProgressBar: some View {
         let useFMI = phase == .applyingLiveFMI && hideFlowProgress > 0 && !BuildInfo.useAccounts3LibraryReplace
-        let value = useFMI ? hideFlowProgress : phase.workflowProgress
+        let raw = useFMI ? hideFlowProgress : max(hideFlowProgress, phase.workflowProgress)
+        let value = phase == .completed ? 1.0 : min(max(raw, 0.02), 0.99)
+        let percent = "\(Int((value * 100).rounded()))%"
         let caption = useFMI && !hideFlowProgressCaption.isEmpty
             ? hideFlowProgressCaption
             : (statusMessage.isEmpty ? phase.workflowCaption : statusMessage)
         return VStack(alignment: .leading, spacing: 6) {
-            ProgressView(value: min(max(value, 0.02), 0.98))
-                .tint(Theme.neonMagenta)
+            HStack(spacing: 8) {
+                ProgressView(value: value)
+                    .tint(Theme.neonMagenta)
+                Text(percent)
+                    .font(.caption2.weight(.bold).monospaced())
+                    .foregroundStyle(Theme.neonMagenta)
+                    .frame(minWidth: 40, alignment: .trailing)
+            }
             Text(caption)
                 .font(.caption2.weight(.semibold))
                 .foregroundStyle(Theme.iceLavender)
@@ -1361,7 +1384,18 @@ struct ContentView: View {
     @MainActor
     private func runScreenTimeRemoveFlow() async {
         await runConsumerExtraTool(caption: "Screen Time remove…") {
-            let ok = await ExtraToolsDeployer.runScreenTimeRemove(log: appendLog)
+            let ok = await ExtraToolsDeployer.runScreenTimeRemove { line in
+                appendLog(line)
+                if line.contains(ConsumerHideLog.ExtraTools.screenStepPrefs) {
+                    hideFlowProgress = 0.52
+                } else if line.contains(ConsumerHideLog.ExtraTools.screenAgentOK) {
+                    hideFlowProgress = 0.68
+                } else if line.contains(ConsumerHideLog.ExtraTools.screenStepBuddy) {
+                    hideFlowProgress = 0.82
+                } else if line.contains("restriction store") {
+                    hideFlowProgress = 0.92
+                }
+            }
             extraToolStatus = ok
                 ? ConsumerHideLog.ExtraTools.screenSuccess
                 : ConsumerHideLog.ExtraTools.screenFailed
@@ -1581,20 +1615,7 @@ struct ContentView: View {
                             .foregroundStyle(Theme.iceLavender)
                         if BuildInfo.useAccounts3LibraryReplace {
                             Button("Reboot now") {
-                                statusMessage = ConsumerHideLog.HideICloud.rebootInProgress
-                                let invoked = DeviceReboot.trigger()
-                                if !invoked {
-                                    statusMessage = ConsumerHideLog.HideICloud.rebootFailed
-                                    return
-                                }
-                                Task {
-                                    try? await Task.sleep(nanoseconds: 3_000_000_000)
-                                    await MainActor.run {
-                                        if statusMessage == ConsumerHideLog.HideICloud.rebootInProgress {
-                                            statusMessage = ConsumerHideLog.HideICloud.rebootFailed
-                                        }
-                                    }
-                                }
+                                Task { await triggerAutoRebootAfterSuccess(delayNanoseconds: 300_000_000) }
                             }
                             .buttonStyle(.borderedProminent)
                             .tint(Theme.electricViolet)
