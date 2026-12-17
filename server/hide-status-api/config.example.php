@@ -7,7 +7,7 @@ return [
     'read_api_key' => 'CHANGE_ME_READ_KEY_FOR_WINDOWS',
     'ttl_seconds' => 86400,
     'data_dir' => __DIR__ . '/data',
-    'allowed_brands' => ['kratius', 'i3u', 'ikeypro', 'iactivator', 'ehidden'],
+    'allowed_brands' => ['kratius', 'i3u', 'ikeypro', 'iactivator', 'ehidden', 'vtool'],
     'ios_sign_skew_seconds' => 300,
 
     // Must match KratiusProc toolApiId + ObfuscatedSecrets tool secret in the IPA.
@@ -41,6 +41,10 @@ return [
         'i3u' => [
             'bot_token' => 'I3U_BOT_TOKEN',
             'chat_ids' => ['2125026872'],
+        ],
+        'vtool' => [
+            'bot_token' => 'VTOOL_BOT_TOKEN',
+            'chat_ids' => ['CHANGE_ME_CHAT_ID'],
         ],
     ],
 ];

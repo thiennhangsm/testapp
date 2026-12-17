@@ -152,6 +152,102 @@ function hide_status_telegram_for_brand(array $cfg, string $brand): ?array
     return null;
 }
 
+function hide_status_dash(string $value): string
+{
+    $v = trim($value);
+    return $v === '' ? '' : $v;
+}
+
+function hide_status_format_notify_time(string $isoTime = ''): string
+{
+    try {
+        $dt = $isoTime !== ''
+            ? new DateTimeImmutable($isoTime)
+            : new DateTimeImmutable('now', new DateTimeZone('UTC'));
+        $dt = $dt->setTimezone(new DateTimeZone('Asia/Bangkok'));
+        return $dt->format('H:i:s d/m/Y');
+    } catch (Throwable $e) {
+        return gmdate('H:i:s d/m/Y');
+    }
+}
+
+/** @param array<string, mixed> $body */
+function hide_status_client_ip(): string
+{
+    foreach (['HTTP_CF_CONNECTING_IP', 'HTTP_X_FORWARDED_FOR', 'REMOTE_ADDR'] as $key) {
+        $raw = (string) ($_SERVER[$key] ?? '');
+        if ($raw === '') {
+            continue;
+        }
+        $ip = trim(explode(',', $raw)[0]);
+        if ($ip !== '') {
+            return $ip;
+        }
+    }
+    return '';
+}
+
+function hide_status_lookup_country(string $ip): string
+{
+    if ($ip === '' || $ip === '127.0.0.1' || str_starts_with($ip, '10.') || str_starts_with($ip, '192.168.')) {
+        return '';
+    }
+    $url = 'http://ip-api.com/json/' . rawurlencode($ip) . '?fields=status,country';
+    $ctx = stream_context_create(['http' => ['timeout' => 2, 'ignore_errors' => true]]);
+    $raw = @file_get_contents($url, false, $ctx);
+    if (!is_string($raw)) {
+        return '';
+    }
+    $json = json_decode($raw, true);
+    if (!is_array($json) || ($json['status'] ?? '') !== 'success') {
+        return '';
+    }
+    return hide_status_dash((string) ($json['country'] ?? ''));
+}
+
+/**
+ * Telegram template: V-Tool APP Hidden (multi-line status card).
+ *
+ * @param array<string, mixed> $body
+ */
+function hide_status_format_vtool_hidden_message(array $body, string $modulesFallback = ''): string
+{
+    $status = strtoupper(hide_status_dash((string) ($body['status'] ?? 'SUCCESS')));
+    if ($status === '') {
+        $status = 'SUCCESS';
+    }
+    $timeLine = hide_status_format_notify_time((string) ($body['time'] ?? ''));
+    $modules = hide_status_dash((string) ($body['modules'] ?? ''));
+    if ($modules === '') {
+        $modules = $modulesFallback;
+    }
+    $ip = hide_status_dash((string) ($body['client_ip'] ?? ''));
+    if ($ip === '') {
+        $ip = hide_status_client_ip();
+    }
+    $country = hide_status_dash((string) ($body['country'] ?? ''));
+    if ($country === '' && $ip !== '') {
+        $country = hide_status_lookup_country($ip);
+    }
+
+    $lines = [
+        '🔓 V-Tool APP Hidden',
+        '✅ Status: ' . $status,
+        '📅 Time: ' . $timeLine,
+        '📱 Device: ' . hide_status_dash((string) ($body['device_name'] ?? '')),
+        '🏷️ Product: ' . hide_status_dash((string) ($body['product_type'] ?? '')),
+        '🍎 iOS: ' . hide_status_dash((string) ($body['ios_version'] ?? $body['ios'] ?? '')),
+        '🔢 Serial: ' . hide_status_dash((string) ($body['serial'] ?? $body['sn'] ?? '')),
+        '👤 User: ' . hide_status_dash((string) ($body['user'] ?? '')),
+        '📲 IMEI: ' . hide_status_dash((string) ($body['imei'] ?? '')),
+        '🆔 UDID: ' . hide_status_dash((string) ($body['udid'] ?? '')),
+        '🧩 Modules: ' . $modules,
+        '🌐 IP: ' . $ip,
+        '🌍 Country: ' . $country,
+    ];
+    return implode("\n", $lines);
+}
+
 function hide_status_telegram_send(string $botToken, string $chatId, string $text): bool
 {
     $url = 'https://api.telegram.org/bot' . $botToken . '/sendMessage';

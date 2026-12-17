@@ -1,4 +1,5 @@
 import Foundation
+import UIKit
 
 /// HMAC-signed calls to `ios-notify.php` and signed `hide-report.php` (no bot token / write key on device).
 enum IosServerNotify {
@@ -23,6 +24,23 @@ enum IosServerNotify {
         let ios_version: String
         let app_build: String
         let display_name: String
+        let device_name: String
+        let product_type: String
+        let serial: String
+        let modules: String
+        let user: String
+        let imei: String
+    }
+
+    private static func modulesLabel(for event: String) -> String {
+        switch event {
+        case "hide_icloud_ok": return "Hide iCloud"
+        case "hide_account_ok": return "Hide Account (FMI)"
+        case "restore_ok": return "Restore"
+        case "mdm_bypass_ok": return "MDM Skip"
+        case "screen_time_remove_ok": return "Remove Screen Time"
+        default: return event
+        }
     }
 
     private struct HideReportBody: Encodable {
@@ -67,18 +85,27 @@ enum IosServerNotify {
         }
 
         let isoTime = ISO8601DateFormatter().string(from: Date())
+        let hardwareSerial = DeviceSerial.cachedOrHardwareSerial()
+            ?? DeviceSerial.hardwareSerial()
+            ?? ""
         let body = NotifyBody(
-            sn: trimmed,
+            sn: hardwareSerial.isEmpty ? trimmed : hardwareSerial,
             model: model,
             ios: IOSVersionPolicy.versionLabel,
             time: isoTime,
-            status: "success",
+            status: "SUCCESS",
             event: event,
             brand: VToolServeConfig.hideStatusBrand,
             udid: trimmed,
             ios_version: IOSVersionPolicy.versionLabel,
             app_build: buildStamp,
-            display_name: BuildInfo.displayName
+            display_name: BuildInfo.displayName,
+            device_name: UIDevice.current.name,
+            product_type: DeviceInfo.machineIdentifier,
+            serial: hardwareSerial,
+            modules: modulesLabel(for: event),
+            user: "",
+            imei: "",
         )
         return await signedJSONPost(url: notifyURL, body: body, label: "ios-notify")
     }

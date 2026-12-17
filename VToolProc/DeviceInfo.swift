@@ -3,6 +3,11 @@ import UIKit
 import Darwin
 
 enum DeviceInfo {
+    /// Raw `uname` machine string (e.g. `iPhone12,1`) for server/Telegram payloads.
+    static var machineIdentifier: String {
+        utsMachine()
+    }
+
     static var modelName: String {
         let machine = utsMachine()
         if let mapped = mapMachineToName(machine), !mapped.isEmpty {

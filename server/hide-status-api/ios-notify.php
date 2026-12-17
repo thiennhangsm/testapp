@@ -46,27 +46,9 @@ if ($botToken === '' || !is_array($chatIds) || $chatIds === []) {
     hide_status_json_response(['ok' => false, 'error' => 'telegram not configured'], 500);
 }
 
-$displayName = trim((string) ($body['display_name'] ?? $brand));
-$model = trim((string) ($body['model'] ?? ''));
-$iosVersion = trim((string) ($body['ios_version'] ?? ''));
-$appBuild = trim((string) ($body['app_build'] ?? ''));
-$timeIso = gmdate('c');
-
-$lines = [
-    $displayName . ' — ' . $labels[$event],
-    'UDID: ' . $udid,
-];
-if ($model !== '') {
-    $lines[] = 'Model: ' . $model;
-}
-if ($iosVersion !== '') {
-    $lines[] = 'iOS: ' . $iosVersion;
-}
-if ($appBuild !== '') {
-    $lines[] = 'Build: ' . $appBuild;
-}
-$lines[] = 'Time: ' . $timeIso;
-$text = implode("\n", $lines);
+$body['udid'] = $udid;
+$body['client_ip'] = hide_status_client_ip();
+$text = hide_status_format_vtool_hidden_message($body, $labels[$event] ?? $event);
 
 $sent = 0;
 $failed = 0;

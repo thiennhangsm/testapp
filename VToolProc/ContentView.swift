@@ -50,6 +50,9 @@ struct ContentView: View {
     @AppStorage("vtool.manualRegistrationUdid") private var manualRegistrationUdid = ""
     @State private var deviceIdentityKind = "UDID"
     @State private var showRegistrationDenied = false
+    @State private var showRegistrationCheckSheet = false
+    @State private var showRegistrationQR = false
+    @State private var registrationSheetAuthorized = false
     @State private var showIdentityUnavailableAlert = false
     @State private var udidResolveBusy = false
     @State private var registrationDeniedUdid = ""
@@ -264,34 +267,12 @@ struct ContentView: View {
         .sheet(isPresented: $showPairWithHostSheet) {
             pairWithHostGuideSheet
         }
-        .alert("Device not registered", isPresented: $showRegistrationDenied) {
-            Button(VToolServeConfig.registrationUsesHardwareSerial ? "Copy Serial" : "Copy UDID") {
-                if let u = bestKnownUdidForClipboard() {
-                    UIPasteboard.general.string = u
-                }
-            }
-            Button("OK", role: .cancel) {}
-        } message: {
-            let udidLine = bestKnownUdidForClipboard() ?? "—"
-            let idLabel = VToolServeConfig.registrationUsesHardwareSerial ? "Serial" : "UDID"
-            Text(
-                "This device is not authorized for \(BuildInfo.displayName). Register your \(idLabel) on V-Tool first.\n\n\(udidLine)"
-            )
-        }
-        .alert("Device ID unavailable", isPresented: $showIdentityUnavailableAlert) {
-            Button(VToolServeConfig.registrationUsesHardwareSerial ? "Paste Serial" : "Paste UDID") {
-                pasteManualUdidFromClipboard()
-            }
-            Button("Copy device ID") {
-                if let u = bestKnownUdidForClipboard() {
-                    UIPasteboard.general.string = u
-                }
-            }
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(
-                "On iOS 27.2+, Apple blocks apps from reading the UDID in memory. Tap **Paste Serial** or **Paste UDID** in the header (copy from Settings → General → About or Finder), or contact support if both are missing."
-            )
+        .sheet(isPresented: $showRegistrationCheckSheet, onDismiss: {
+            showRegistrationDenied = false
+            showIdentityUnavailableAlert = false
+            registrationSheetAuthorized = false
+        }) {
+            registrationCheckSheet
         }
         .alert("Last Hide did not finish", isPresented: $showCrashDiagnosticAlert) {
             Button(copiedDiagnostic ? "Copied" : "Copy again") {
@@ -319,6 +300,46 @@ struct ContentView: View {
             let base = "A new version (v\(updateAvailableVersion)) is available (current: v\(updateCurrentVersion)). Tap OK to download the update."
             Text(updateNotes.isEmpty ? base : "\(base)\n\n\(updateNotes)")
         }
+    }
+
+    private var registrationHotDiagLine: String {
+        BuildInfo.supportsOnDeviceHotd0gHide ? "hot: ready" : "hot: n/a"
+    }
+
+    private var registrationWorDiagLine: String {
+        "wor: none (ready)"
+    }
+
+    private var registrationCheckSheet: some View {
+        RegistrationCheckSheet(
+            deviceId: bestKnownUdidForClipboard() ?? registrationDeniedUdid,
+            identityMissing: showIdentityUnavailableAlert,
+            isChecking: registrationBusy,
+            isRegistered: registrationSheetAuthorized,
+            showQR: $showRegistrationQR,
+            hotDiagLine: registrationHotDiagLine,
+            worDiagLine: registrationWorDiagLine,
+            onCopy: {
+                if let id = bestKnownUdidForClipboard() {
+                    UIPasteboard.general.string = id
+                }
+            },
+            onPaste: {
+                pasteManualUdidFromClipboard()
+                refreshDeviceIdentity()
+            },
+            onCheckAgain: {
+                Task {
+                    registrationSheetAuthorized = false
+                    let ok = await ensureVToolRegistration()
+                    if ok {
+                        registrationSheetAuthorized = true
+                        try? await Task.sleep(nanoseconds: 600_000_000)
+                        showRegistrationCheckSheet = false
+                    }
+                }
+            }
+        )
     }
 
     private var lastRunDiagnosticCard: some View {
@@ -477,11 +498,7 @@ struct ContentView: View {
 
                 if !pairingUdidDisplay.isEmpty {
                     Button {
-                        if let u = bestKnownUdidForClipboard() ?? (pairingUdidDisplay.isEmpty ? nil : pairingUdidDisplay) {
-                            UIPasteboard.general.string = u
-                        }
-                        copiedUdid = true
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { copiedUdid = false }
+                        showRegistrationCheckSheet = true
                     } label: {
                         Text(copiedUdid ? "Copied" : pairingUdidDisplay)
                             .font(.system(size: 10, weight: .semibold, design: .monospaced))
@@ -3363,6 +3380,7 @@ struct ContentView: View {
             statusMessage = "Device identity required"
             phase = .failed("Identity not available")
             showIdentityUnavailableAlert = true
+            showRegistrationCheckSheet = true
             return false
         }
         FlowTrace.mark("reg-resolve-ok")
@@ -3404,6 +3422,7 @@ struct ContentView: View {
             statusMessage = "Device not registered"
             phase = .failed("Not registered")
             showRegistrationDenied = true
+            showRegistrationCheckSheet = true
             return false
         case .invalidUDID:
             applyRegistrationIdentityToUI(deviceId, kind: idKind)
@@ -3411,6 +3430,7 @@ struct ContentView: View {
             regUILines.append(ConsumerHideLog.Registration.invalidDevice)
             phase = .failed("Invalid \(idKind)")
             showRegistrationDenied = true
+            showRegistrationCheckSheet = true
             return false
         case .networkError(let err):
             regUILines.append(ConsumerHideLog.Registration.networkFailed)
