@@ -33,7 +33,7 @@ struct RegistrationCheckSheet: View {
             return "Serial not detected. Paste Serial from Settings → General → About."
         }
         if isRegistered {
-            return "Registered. Close and tap Start Process."
+            return "Registered on V-Tool server. You can close this screen and continue."
         }
         return "Not registered. Tap Copy \(idLabel) to register."
     }

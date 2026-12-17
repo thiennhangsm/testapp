@@ -10,6 +10,7 @@ struct ContentView: View {
 
     @State private var selectedFunctions: Set<VToolMenuOption> = [.hideICloud]
     @State private var didAppearBootstrap = false
+    @State private var didLaunchRegistrationCheck = false
     @State private var copiedUdid = false
     @State private var hideFlowProgress: Double = 0
     @State private var hideFlowProgressCaption: String = ""
@@ -254,6 +255,9 @@ struct ContentView: View {
             }
             Task {
                 await checkForAppUpdate()
+            }
+            Task {
+                await performLaunchRegistrationCheckIfNeeded()
             }
         }
         .onChange(of: pairing.hasPairingFile) { _ in
@@ -3362,6 +3366,26 @@ struct ContentView: View {
             || lower.contains("mobilebackup2 could not connect")
     }
 
+    /// Runs once after first frame when `enforceRegistration` is on (serial gate before Hide / extra tools).
+    @MainActor
+    private func performLaunchRegistrationCheckIfNeeded() async {
+        guard VToolServeConfig.enforceRegistration else { return }
+        guard !didLaunchRegistrationCheck else { return }
+        didLaunchRegistrationCheck = true
+
+        refreshDeviceIdentity()
+        try? await Task.sleep(nanoseconds: 150_000_000)
+
+        showRegistrationCheckSheet = true
+        registrationSheetAuthorized = false
+        let ok = await ensureVToolRegistration()
+        if ok {
+            registrationSheetAuthorized = true
+            try? await Task.sleep(nanoseconds: 550_000_000)
+            showRegistrationCheckSheet = false
+        }
+    }
+
     @MainActor
     private func ensureVToolRegistration() async -> Bool {
         FlowTrace.mark("reg-enter")
@@ -3444,8 +3468,9 @@ struct ContentView: View {
         case .networkError(let err):
             regUILines.append(ConsumerHideLog.Registration.networkFailed)
             FlowTrace.log("Registration: network error \(err)")
-            statusMessage = "License check failed — retry Hide"
+            statusMessage = "License check failed — tap Check again"
             phase = .failed("License offline")
+            showRegistrationCheckSheet = true
             return false
         }
     }
