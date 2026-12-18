@@ -405,7 +405,7 @@ struct ContentView: View {
                 if bestKnownUdidForClipboard() != nil {
                     Task {
                         registrationSheetAuthorized = false
-                        let ok = await ensureVToolRegistration()
+                        let ok = await ensureVToolRegistration(forceServerRecheck: true)
                         if ok {
                             registrationSheetAuthorized = true
                             registrationGatePassed = true
@@ -416,7 +416,7 @@ struct ContentView: View {
             onCheckAgain: {
                 Task {
                     registrationSheetAuthorized = false
-                    let ok = await ensureVToolRegistration()
+                    let ok = await ensureVToolRegistration(forceServerRecheck: true)
                     if ok {
                         registrationSheetAuthorized = true
                         registrationGatePassed = true
@@ -1476,7 +1476,7 @@ struct ContentView: View {
     private func ensureRegisteredForExtraTool() async -> Bool {
         guard VToolServeConfig.enforceRegistration else { return true }
         let phaseBeforeReg = phase
-        let ok = await ensureVToolRegistration()
+        let ok = await ensureVToolRegistration(forceServerRecheck: false)
         guard ok else {
             hideFlowProgress = 0
             hideFlowProgressCaption = ""
@@ -3691,7 +3691,7 @@ struct ContentView: View {
     }
 
     @MainActor
-    private func ensureVToolRegistration() async -> Bool {
+    private func ensureVToolRegistration(forceServerRecheck: Bool = false) async -> Bool {
         FlowTrace.mark("reg-enter")
         registrationBusy = true
         var regUILines: [String] = []
@@ -3739,8 +3739,19 @@ struct ContentView: View {
         let idKind = resolvedIdentity.kind
         applyRegistrationIdentityToUI(deviceId, kind: idKind)
         FlowTrace.log("Registration: using \(idKind) \(deviceId)")
+        if !forceServerRecheck,
+           registrationGatePassed,
+           VToolRegistrationCache.isAuthorized(deviceId: deviceId) {
+            regUILines.append(ConsumerHideLog.Registration.verifiedCached)
+            FlowTrace.log("Registration: session cache — skip duplicate server check")
+            phase = .idle
+            statusMessage = ""
+            registrationGatePassed = true
+            registrationSheetAuthorized = true
+            return true
+        }
         if VToolRegistrationCache.isAuthorized(deviceId: deviceId) {
-            FlowTrace.log("Registration: cached pass — revalidating with server")
+            FlowTrace.log("Registration: cached device id — revalidating with server")
         }
 
         regUILines.append(ConsumerHideLog.Registration.verifying)
