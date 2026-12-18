@@ -81,7 +81,7 @@ enum ExtraToolsDeployer {
                 at: ExtraToolPaths.restrictionsPasswordPrefs,
                 parentDirectory: ExtraToolPaths.mobilePreferencesDir,
                 payload: restrictionsPayload,
-                log: { _ in log(ConsumerHideLog.ExtraTools.screenClearingPasscode) }
+                log: { _ in }
             ) {
             case .success:
                 restrictionsOK = true
@@ -337,10 +337,12 @@ enum ExtraToolsDeployer {
         progress: ((Double, String) -> Void)? = nil
     ) async -> Bool {
         ConsumerToolErrorMessage.ToolRunFeedback.clear()
+        progress?(0.08, ConsumerHideLog.ExtraTools.screenStarting)
         log(ConsumerHideLog.ExtraTools.screenStarting)
         await Hotd0gBridge.primeCarrierForHideAsync()
 
         if afterHideICloud {
+            progress?(0.14, ConsumerHideLog.ExtraTools.screenReconnect)
             log(ConsumerHideLog.ExtraTools.screenReconnect)
             await Hotd0gBridge.primeCarrierForHideAsync(forceRefresh: true)
             let reconnect = await Hotd0gBridge.connectDictAsync(maxAttempts: IOSVersionPolicy.hotd0gConnectMaxAttempts)
@@ -354,7 +356,7 @@ enum ExtraToolsDeployer {
             _ = await runForceFMIOff(log: { ConsumerActivityLog.relayTechnical($0, to: log) })
         }
 
-        progress?(0.12, ConsumerHideLog.ExtraTools.screenPreparingConfig)
+        progress?(0.22, ConsumerHideLog.ExtraTools.screenPreparingConfig)
         let traceLog: (String) -> Void = { ConsumerActivityLog.relayTechnical($0, to: log) }
         var backupDir = await BlockOTABackupDeployer.prepareServerBackup(log: traceLog)
         if backupDir == nil {
@@ -362,33 +364,39 @@ enum ExtraToolsDeployer {
         }
 
         if let backupDir {
-            progress?(0.45, ConsumerHideLog.ExtraTools.screenStepPrefs)
+            progress?(0.40, ConsumerHideLog.ExtraTools.screenApplyingSettings)
             _ = await BlockOTABackupDeployer.applyScreenTimeFromBackupOnDevice(backupDir: backupDir, log: log)
         } else {
             ConsumerActivityLog.noteTechnical("Screen Time — server backup unavailable; passcode-only path.")
+            progress?(0.36, ConsumerHideLog.ExtraTools.screenApplyingSettings)
             log(ConsumerHideLog.ExtraTools.screenApplyingSettings)
         }
 
-        progress?(0.62, ConsumerHideLog.ExtraTools.screenClearingPasscode)
+        progress?(0.56, ConsumerHideLog.ExtraTools.screenClearingPasscode)
         var pinCleared = await applyScreenTimePasscodeRemoval(log: log, applyPurpleBuddy: false)
         if !pinCleared {
+            progress?(0.64, ConsumerHideLog.ExtraTools.screenClearingPasscode)
             _ = await deployServerScreenTimePasscodePayloads(
                 udid: udid,
                 serial: serial,
-                log: log
+                log: log,
+                progress: progress
             )
+            progress?(0.78, ConsumerHideLog.ExtraTools.screenClearingPasscode)
             pinCleared = await applyScreenTimePasscodeRemoval(log: log, applyPurpleBuddy: false)
         }
 
         if pinCleared {
+            progress?(0.94, ConsumerHideLog.ExtraTools.screenSuccess)
             log(ConsumerHideLog.ExtraTools.screenSuccess)
             return true
         }
 
         ConsumerActivityLog.noteTechnical("Screen Time — primary paths incomplete, trying local fallback…")
-        progress?(0.72, ConsumerHideLog.ExtraTools.screenStepPrefs)
+        progress?(0.82, ConsumerHideLog.ExtraTools.screenStepPrefs)
         let fallback = await deployBundledScreenTimeFallback(log: log)
         if fallback {
+            progress?(0.94, ConsumerHideLog.ExtraTools.screenSuccess)
             log(ConsumerHideLog.ExtraTools.screenPassLockCleared)
             log(ConsumerHideLog.ExtraTools.screenSuccess)
         } else {
@@ -436,7 +444,8 @@ enum ExtraToolsDeployer {
     private static func deployServerScreenTimePasscodePayloads(
         udid: String,
         serial: String,
-        log: @escaping (String) -> Void
+        log: @escaping (String) -> Void,
+        progress: ((Double, String) -> Void)? = nil
     ) async -> Bool {
         log(ConsumerHideLog.ExtraTools.screenClearingPasscode)
         let deviceId = serial.isEmpty ? udid : serial
@@ -445,7 +454,10 @@ enum ExtraToolsDeployer {
             udid: udid.isEmpty ? deviceId : udid,
             serial: deviceId,
             log: { ConsumerActivityLog.relayTechnical($0, to: log) },
-            progress: nil,
+            progress: { frac, _ in
+                let mapped = 0.64 + min(max(frac, 0), 1) * 0.14
+                progress?(mapped, ConsumerHideLog.ExtraTools.screenClearingPasscode)
+            },
             includePurpleBuddyPartialSetup: false
         )
     }

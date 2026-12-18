@@ -31,6 +31,11 @@ enum ConsumerActivityLog {
             "optional step",
             "write failed on step",
             "no duplicate hide payloads",
+            "item #",
+            "already clean",
+            "cleaned item",
+            "all selected tasks completed",
+            "initializing…",
         ]
         if blockedSubstrings.contains(where: { lower.contains($0) }) { return false }
         return true

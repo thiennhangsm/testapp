@@ -1523,7 +1523,7 @@ struct ContentView: View {
         let showActivityLog = BuildInfo.showConsumerActivityLog && !hideActivityLog
         showLog = showActivityLog
         if showActivityLog { logLines = [] }
-        hideFlowProgress = 0.35
+        hideFlowProgress = 0.06
         hideFlowProgressCaption = caption
         DeviceRunLogCollector.shared.begin(flow: flowId, caption: caption)
         ConsumerToolErrorMessage.ToolRunFeedback.clear()
@@ -1670,15 +1670,33 @@ struct ContentView: View {
     @MainActor
     private func screenTimeConsumerProgressCaption(fraction: Double) -> String {
         switch fraction {
-        case ..<0.2:
+        case ..<0.18:
             return ConsumerHideLog.ExtraTools.screenStarting
-        case ..<0.45:
-            return "Preparing configuration…"
-        case ..<0.75:
+        case ..<0.26:
+            return ConsumerHideLog.ExtraTools.screenReconnect
+        case ..<0.34:
+            return ConsumerHideLog.ExtraTools.screenPreparingConfig
+        case ..<0.50:
+            return ConsumerHideLog.ExtraTools.screenApplyingSettings
+        case ..<0.88:
+            return ConsumerHideLog.ExtraTools.screenClearingPasscode
+        case ..<0.93:
             return ConsumerHideLog.ExtraTools.screenStepPrefs
         default:
-            return ConsumerHideLog.ExtraTools.screenAgentOK
+            return ConsumerHideLog.ExtraTools.screenSuccess
         }
+    }
+
+    @MainActor
+    private func applyExtraToolProgress(fraction: Double, caption: String) {
+        let clamped = min(max(fraction, 0.06), 0.98)
+        if clamped >= hideFlowProgress {
+            hideFlowProgress = clamped
+        }
+        let trimmed = caption.trimmingCharacters(in: .whitespacesAndNewlines)
+        hideFlowProgressCaption = trimmed.isEmpty
+            ? screenTimeConsumerProgressCaption(fraction: hideFlowProgress)
+            : trimmed
     }
 
     @MainActor
@@ -1699,10 +1717,8 @@ struct ContentView: View {
                 serial: serial,
                 afterHideICloud: afterHideICloud,
                 log: appendLog,
-                progress: { frac, _ in
-                    let clamped = max(hideFlowProgress, min(max(frac, 0.35), 0.95))
-                    hideFlowProgress = clamped
-                    hideFlowProgressCaption = screenTimeConsumerProgressCaption(fraction: clamped)
+                progress: { frac, caption in
+                    applyExtraToolProgress(fraction: frac, caption: caption)
                 }
             )
             extraToolStatus = ok
