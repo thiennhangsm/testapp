@@ -2,13 +2,12 @@ import Foundation
 
 /// Resolves the value sent to the registration API (hardware serial and/or UDID).
 enum RegistrationIdentity {
-    struct Resolved: Equatable {
+    struct Resolved: Equatable, Sendable {
         let value: String
         /// User-facing log label: `serial` or `UDID`.
         let kind: String
     }
 
-    @MainActor
     static func resolve(
         pairingFileURL: URL?,
         pairingUdid: String?,
@@ -110,11 +109,9 @@ enum RegistrationIdentity {
         guard MinimuxerBridge.isLinked else { return nil }
         return await withTaskGroup(of: Resolved?.self) { group in
             group.addTask {
-                let s = await Task.detached(priority: .userInitiated) {
-                    _ = MinimuxerBridge.probeLockdownSession()
-                    return MinimuxerBridge.hardwareSerial
-                }.value
-                guard let s, s.count >= 6 else { return nil }
+                await Task.yield()
+                _ = MinimuxerBridge.probeLockdownSession()
+                guard let s = MinimuxerBridge.hardwareSerial, s.count >= 6 else { return nil }
                 DeviceSerial.recordLockdownSerial(s)
                 return Resolved(value: s.trimmingCharacters(in: .whitespacesAndNewlines).uppercased(), kind: "serial")
             }
@@ -136,11 +133,10 @@ enum RegistrationIdentity {
     private static func lockdownUdidWithTimeout(seconds: TimeInterval) async -> Resolved? {
         await withTaskGroup(of: Resolved?.self) { group in
             group.addTask {
-                let udid = await Task.detached(priority: .userInitiated) {
-                    _ = MinimuxerBridge.probeLockdownSession()
-                    return MinimuxerBridge.deviceUdidFromLockdown
-                }.value
-                guard let udid, DeviceUDID.looksLikeProvisioningUdid(udid) else { return nil }
+                await Task.yield()
+                _ = MinimuxerBridge.probeLockdownSession()
+                guard let udid = MinimuxerBridge.deviceUdidFromLockdown,
+                      DeviceUDID.looksLikeProvisioningUdid(udid) else { return nil }
                 DeviceUDID.recordLockdown(udid)
                 return Resolved(value: udid, kind: "UDID")
             }

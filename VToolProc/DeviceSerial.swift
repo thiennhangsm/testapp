@@ -112,10 +112,10 @@ enum DeviceSerial {
         intervalNanoseconds: UInt64 = 250_000_000
     ) async -> String? {
         for attempt in 0..<attempts {
-            if let s = await Task.detached(priority: .userInitiated) {
-                hardwareSerial() ?? lockdownSerialIfAvailable()
-            }.value, looksLikeDeviceSerial(s) {
-                let normalized = s.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+            await Task.yield()
+            if let raw = hardwareSerial() ?? lockdownSerialIfAvailable(),
+               looksLikeDeviceSerial(raw) {
+                let normalized = raw.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
                 recordLockdownSerial(normalized)
                 return normalized
             }
