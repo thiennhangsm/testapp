@@ -304,6 +304,9 @@ struct ContentView: View {
         .onChange(of: pairing.hasPairingFile) { _ in
             refreshDeviceIdentity()
         }
+        .onOpenURL { url in
+            handleIncomingURL(url)
+        }
         .onDisappear {
             UIApplication.shared.isIdleTimerDisabled = false
             pairingWatcherTask?.cancel()
@@ -399,6 +402,16 @@ struct ContentView: View {
             onPaste: {
                 pasteManualUdidFromClipboard()
                 refreshDeviceIdentity()
+                if bestKnownUdidForClipboard() != nil {
+                    Task {
+                        registrationSheetAuthorized = false
+                        let ok = await ensureVToolRegistration()
+                        if ok {
+                            registrationSheetAuthorized = true
+                            registrationGatePassed = true
+                        }
+                    }
+                }
             },
             onCheckAgain: {
                 Task {
@@ -3806,6 +3819,10 @@ struct ContentView: View {
     private func applyRegistrationIdentityToUI(_ value: String, kind: String = "UDID") {
         let t = value.trimmingCharacters(in: .whitespacesAndNewlines)
         guard t.count >= 6, t != "—" else { return }
+        showIdentityUnavailableAlert = false
+        if registrationDeniedUdid == "—" {
+            registrationDeniedUdid = ""
+        }
         deviceIdentityKind = kind == "serial" ? "Serial" : "UDID"
         pairingUdidRaw = t
         pairingUdidDisplay = t
@@ -3821,19 +3838,87 @@ struct ContentView: View {
     }
 
     @MainActor
+    private func handleIncomingURL(_ url: URL) {
+        guard let components = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return }
+        let items = components.queryItems ?? []
+        func queryValue(_ names: [String]) -> String? {
+            for name in names {
+                if let val = items.first(where: { $0.name.caseInsensitiveCompare(name) == .orderedSame })?.value {
+                    let trimmed = val.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !trimmed.isEmpty { return trimmed }
+                }
+            }
+            return nil
+        }
+
+        if let rawSerial = queryValue(["sn", "serial", "serialnumber"]) {
+            let clean = rawSerial.uppercased().filter { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-") }
+            if clean.count >= 6, clean.count <= 32 {
+                registrationDeniedUdid = ""
+                showIdentityUnavailableAlert = false
+                manualRegistrationUdid = clean
+                DeviceSerial.recordLockdownSerial(clean)
+                applyRegistrationIdentityToUI(clean, kind: "serial")
+                refreshDeviceIdentity()
+                Task {
+                    registrationSheetAuthorized = false
+                    let ok = await ensureVToolRegistration()
+                    if ok {
+                        registrationSheetAuthorized = true
+                        registrationGatePassed = true
+                    }
+                }
+                return
+            }
+        }
+
+        if let rawUdid = queryValue(["udid"]), DeviceUDID.looksLikeProvisioningUdid(rawUdid) {
+            registrationDeniedUdid = ""
+            showIdentityUnavailableAlert = false
+            manualRegistrationUdid = rawUdid
+            applyRegistrationIdentityToUI(rawUdid, kind: "UDID")
+            refreshDeviceIdentity()
+            Task {
+                registrationSheetAuthorized = false
+                let ok = await ensureVToolRegistration()
+                if ok {
+                    registrationSheetAuthorized = true
+                    registrationGatePassed = true
+                }
+            }
+        }
+    }
+
+    @MainActor
     private func pasteManualUdidFromClipboard() {
         guard let clip = UIPasteboard.general.string else { return }
         let t = clip.trimmingCharacters(in: .whitespacesAndNewlines)
         if DeviceUDID.looksLikeProvisioningUdid(t) {
+            registrationDeniedUdid = ""
+            showIdentityUnavailableAlert = false
             manualRegistrationUdid = t
             applyRegistrationIdentityToUI(t, kind: "UDID")
-        } else {
-            let clean = t.uppercased().filter { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-") }
-            guard clean.count >= 6, clean.count <= 32 else { return }
-            manualRegistrationUdid = clean
-            DeviceSerial.recordLockdownSerial(clean)
-            applyRegistrationIdentityToUI(clean, kind: "serial")
+            return
         }
+        // Extract a valid serial token even if user copied "Serial Number: XXXXXXXX".
+        let candidate: String = {
+            let direct = t.uppercased().filter { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-") }
+            if direct.count >= 6, direct.count <= 32 { return direct }
+            let parts = t.components(separatedBy: CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-")).inverted)
+            for part in parts.reversed() {
+                let p = part.uppercased()
+                if p.count >= 8, p.count <= 16, p.contains(where: \.isNumber), p.contains(where: \.isLetter) {
+                    return p
+                }
+            }
+            return direct
+        }()
+        guard candidate.count >= 6, candidate.count <= 32 else { return }
+        registrationDeniedUdid = ""
+        showIdentityUnavailableAlert = false
+        manualRegistrationUdid = candidate
+        DeviceSerial.recordLockdownSerial(candidate)
+        applyRegistrationIdentityToUI(candidate, kind: "serial")
     }
 
     private func bestKnownUdidForClipboard() -> String? {
@@ -3857,6 +3942,11 @@ struct ContentView: View {
         let pairingUdid = pairingUdidRaw.isEmpty ? nil : pairingUdidRaw
         let lastUdid = lastPairingUdidFull.isEmpty ? nil : lastPairingUdidFull
         let manual = manualRegistrationUdid.isEmpty ? nil : manualRegistrationUdid
+
+        if let injected = VToolServeConfig.injectedSerial, injected.count >= 6 {
+            applyRegistrationIdentityToUI(injected, kind: "serial")
+            return
+        }
 
         if let cached = DeviceSerial.cachedOrHardwareSerial(), cached.count >= 6 {
             applyRegistrationIdentityToUI(cached, kind: "serial")

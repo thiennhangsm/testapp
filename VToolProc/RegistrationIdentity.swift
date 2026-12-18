@@ -95,14 +95,16 @@ enum RegistrationIdentity {
     }
 
     private static func lockdownSerialWithTimeout(seconds: TimeInterval) async -> Resolved? {
-        await withTaskGroup(of: Resolved?.self) { group in
+        guard MinimuxerBridge.isLinked else { return nil }
+        return await withTaskGroup(of: Resolved?.self) { group in
             group.addTask {
                 let s = await Task.detached(priority: .userInitiated) {
-                    MinimuxerBridge.hardwareSerial
+                    _ = MinimuxerBridge.probeLockdownSession()
+                    return MinimuxerBridge.hardwareSerial
                 }.value
                 guard let s, s.count >= 6 else { return nil }
                 DeviceSerial.recordLockdownSerial(s)
-                return Resolved(value: s, kind: "serial")
+                return Resolved(value: s.trimmingCharacters(in: .whitespacesAndNewlines).uppercased(), kind: "serial")
             }
             group.addTask {
                 try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))

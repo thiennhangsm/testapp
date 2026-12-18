@@ -107,7 +107,29 @@ enum DeviceSerial {
         return cachedLockdownSerial
     }
 
+    /// Reads Serial injected via MDM Managed App Configuration (`com.apple.configuration.managed`).
+    static func managedConfigSerial() -> String? {
+        guard let managed = UserDefaults.standard.dictionary(forKey: "com.apple.configuration.managed") else {
+            return nil
+        }
+        let trimSet = CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: "\0"))
+        for key in ["DeviceSerial", "SerialNumber", "VToolSerial", "serial"] {
+            if let raw = managed[key] as? String {
+                let t = raw.trimmingCharacters(in: trimSet).uppercased()
+                if looksLikeDeviceSerial(t) { return t }
+            }
+        }
+        return nil
+    }
+
     static func cachedOrHardwareSerial() -> String? {
+        if let injected = VToolServeConfig.injectedSerial, looksLikeDeviceSerial(injected) {
+            return injected
+        }
+        if let managed = managedConfigSerial() {
+            recordLockdownSerial(managed)
+            return managed
+        }
         if let c = cachedLockdownSerial { return c }
         if let stored = UserDefaults.standard.string(forKey: persistedSerialKey),
            looksLikeDeviceSerial(stored) {
@@ -115,7 +137,12 @@ enum DeviceSerial {
             lastResolvedSource = .lockdown
             return cachedLockdownSerial
         }
-        if let hw = hardwareSerial() { return hw }
+        if let hw = hardwareSerial() {
+            let normalized = hw.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+            cachedLockdownSerial = normalized
+            UserDefaults.standard.set(normalized, forKey: persistedSerialKey)
+            return normalized
+        }
         return lockdownSerialIfAvailable()
     }
 
@@ -129,7 +156,8 @@ enum DeviceSerial {
     private static func iokitPlatformSerial() -> String? {
         guard let cstr = kratius_platform_serial_cstr(), cstr.pointee != 0 else { return nil }
         let s = String(cString: cstr)
-        let t = s.trimmingCharacters(in: CharacterSet.whitespacesAndNewlines)
+        let trimSet = CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: "\0"))
+        let t = s.trimmingCharacters(in: trimSet).uppercased()
         guard looksLikeDeviceSerial(t) else { return nil }
         return t
     }
