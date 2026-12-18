@@ -63,7 +63,9 @@ jobs:
             echo "--- xcodebuild errors (last 40) ---"
             tail -n 120 xcodebuild-ci.log || true
             echo "--- filtered ---"
-            grep -iE 'error:|fatal error:|BUILD FAILED|The following build commands failed|nonzero exit|SwiftCompile' xcodebuild-ci.log | tail -n 40 || true
+            grep -iE 'error:|fatal error:|BUILD FAILED|The following build commands failed|nonzero exit|SwiftCompile' xcodebuild-ci.log | tail -n 60 || true
+            echo "--- concurrency / isolation hints ---"
+            grep -E 'main actor-isolated|nonisolated context|Sendable' xcodebuild-ci.log | tail -n 20 || true
             if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
               {
                 echo "### xcodebuild failure (exit $status)"

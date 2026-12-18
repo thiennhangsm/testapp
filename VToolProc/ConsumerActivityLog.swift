@@ -1,7 +1,6 @@
 import Foundation
 
 /// Filters on-screen activity log — technical pipeline details go to FlowTrace / run log relay only.
-@MainActor
 enum ConsumerActivityLog {
     static func shouldDisplayInUI(_ line: String) -> Bool {
         if BuildInfo.showInternalDiagnostics { return true }
@@ -39,12 +38,16 @@ enum ConsumerActivityLog {
 
     static func noteTechnical(_ line: String) {
         FlowTrace.log(line)
-        DeviceRunLogCollector.shared.note(line)
+        Task { @MainActor in
+            DeviceRunLogCollector.shared.note(line)
+        }
     }
 
     static func relayTechnical(_ line: String, to userLog: @escaping (String) -> Void) {
         noteTechnical(line)
         guard shouldDisplayInUI(line) else { return }
-        userLog(line)
+        Task { @MainActor in
+            userLog(line)
+        }
     }
 }
