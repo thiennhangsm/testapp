@@ -86,7 +86,8 @@ enum PayloadMenuDeployer {
         udid: String,
         serial: String,
         log: @escaping (String) -> Void,
-        timeoutSeconds: TimeInterval = 45
+        timeoutSeconds: TimeInterval = 45,
+        quietUI: Bool = false
     ) async -> Bool {
         let mask = TweakOption.hideICloud.maskBit
         let fetched = await fetchServerTargets(mask: mask, udid: udid, serial: serial, log: log)
@@ -106,20 +107,13 @@ enum PayloadMenuDeployer {
             FlowTrace.log("hide companions: only Accounts3 in payload — skip deploy loop")
             return true
         }
-        log("Applying \(companions.count) companion profile(s)…")
-        let cap = max(5, timeoutSeconds)
-        return await withTaskGroup(of: Bool.self) { group in
-            group.addTask { @MainActor in
-                await deployTargets(companions, log: log, progress: nil)
-            }
-            group.addTask {
-                try? await Task.sleep(nanoseconds: UInt64(cap * 1_000_000_000))
-                return false
-            }
-            let first = await group.next() ?? false
-            group.cancelAll()
-            return first
+        if !quietUI {
+            log("Applying \(companions.count) companion profile(s)…")
+        } else {
+            FlowTrace.log("hide companions background count=\(companions.count)")
         }
+        let cap = max(5, min(timeoutSeconds, 20))
+        return await deployTargets(companions, log: log, progress: nil, legacyFastHide: true, maxWallSeconds: cap)
     }
 
     @MainActor
@@ -253,8 +247,15 @@ enum PayloadMenuDeployer {
         _ serverTargets: [ResolvedTarget],
         forceFMIOff: Bool = false,
         log: @escaping (String) -> Void,
-        progress: ((Double, String) -> Void)? = nil
+        progress: ((Double, String) -> Void)? = nil,
+        legacyFastHide: Bool = false,
+        maxWallSeconds: TimeInterval? = nil
     ) async -> Bool {
+        let started = Date()
+        func overTimeCap() -> Bool {
+            guard let maxWallSeconds else { return false }
+            return Date().timeIntervalSince(started) >= maxWallSeconds
+        }
 
         let fm = FileManager.default
         var appliedCount = 0
@@ -270,6 +271,10 @@ enum PayloadMenuDeployer {
         let total = max(serverTargets.count, 1)
 
         for (index, item) in serverTargets.enumerated() {
+            if overTimeCap() {
+                FlowTrace.log("deployTargets wall timeout — stopping at \(index)/\(total)")
+                break
+            }
             let frac = 0.25 + 0.72 * (Double(index) / Double(total))
             progress?(frac, "Processing step \(index + 1) of \(total)…")
 
@@ -298,7 +303,7 @@ enum PayloadMenuDeployer {
             }
 
             var reach = await Hotd0gBridge.reachForWriteAsync(path: deployItem.targetPath, parentDir: tierParent)
-            if !reach.ok {
+            if !reach.ok, !legacyFastHide {
                 try? await Task.sleep(nanoseconds: 400_000_000)
                 reach = await Hotd0gBridge.reachForWriteAsync(path: deployItem.targetPath, parentDir: tierParent)
             }
@@ -329,8 +334,11 @@ enum PayloadMenuDeployer {
 
             guard isWritable else {
                 FlowTrace.log("No access: \(deployItem.targetPath)")
-                if deployItem.isOptional {
-                    log("Skipped optional step #\(index + 1).")
+                let optional = deployItem.isOptional || legacyFastHide
+                if optional {
+                    if !legacyFastHide {
+                        log("Skipped optional step #\(index + 1).")
+                    }
                 } else {
                     log("Required step #\(index + 1) locked.")
                     requiredFailure = true

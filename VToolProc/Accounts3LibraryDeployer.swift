@@ -53,34 +53,38 @@ enum Accounts3LibraryDeployer {
     ) async -> Result<Void, DeployError> {
         FlowTrace.mark("hotd0g-step1-connect")
         log(ConsumerHideLog.HideICloud.stepPrepare)
-        log(ConsumerHideLog.HideICloud.stepAccess)
-        let preferInPlaceOnly = IOSHidePipeline.accounts3PreferInPlaceOnly(
+
+        let legacyTier = Accounts3HideLegacyPipeline.usesCodechuanDeletePath
+        let bundleSafe = Accounts3HideCleaner.bundledPayloadSafeForCurrentTier(bundledPayload: payload)
+        let preferInPlaceOnly = legacyTier || IOSHidePipeline.accounts3PreferInPlaceOnly(
             devicePath: mainPath,
             bundledPayload: payload
         )
-        switch IOSHidePipeline.tier {
-        case .ios15to17, .ios18to25:
-            FlowTrace.log("Accounts3 hide: app tier \(IOSHidePipeline.tier) — in-place only (legacy schema)")
-        case .ios26, .ios27Plus:
-            FlowTrace.log("Accounts3 hide: app tier \(IOSHidePipeline.tier) — in-place + bundled when schema matches")
-        }
 
-        if Accounts3HideLegacyPipeline.usesCodechuanDeletePath {
+        if legacyTier {
             log(ConsumerHideLog.HideICloud.stepConfirm)
-            log(ConsumerHideLog.HideICloud.legacySecureAccount)
             if await Accounts3HideLegacyPipeline.runPrimary(
                 bundledPayload: payload,
                 udid: udid,
                 serial: serial,
                 log: log,
                 hideAlreadyPrimed: true
-            ), await Accounts3HideLegacyPipeline.verifyHideApplied() {
-                log(ConsumerHideLog.HideICloud.stepFinalize)
+            ) {
+                Accounts3HideLegacyPipeline.scheduleCompanionProfilesIfNeeded(
+                    udid: udid,
+                    serial: serial
+                )
                 return .success(())
             }
-            ConsumerActivityLog.noteTechnical("Hide — legacy path did not clear Apple ID rows; retrying hotd0g in-place.")
+            if !bundleSafe {
+                return .failure(.verifyFailed(
+                    "Could not clear iCloud account data on this iOS version. Keep the app open and retry once after reboot."
+                ))
+            }
+            ConsumerActivityLog.noteTechnical("Hide — legacy in-place failed; one more hotd0g pass.")
         }
 
+        log(ConsumerHideLog.HideICloud.stepAccess)
         var confirmedAccess = false
         let result = await Hotd0gPayloadDeployer.replacePayloadWithRetry(
             at: mainPath,
@@ -105,26 +109,32 @@ enum Accounts3LibraryDeployer {
         switch result {
         case .success:
             if await Accounts3HideLegacyPipeline.verifyHideApplied() {
+                Accounts3HideLegacyPipeline.scheduleCompanionProfilesIfNeeded(
+                    udid: udid,
+                    serial: serial
+                )
                 log(ConsumerHideLog.HideICloud.stepFinalize)
                 log(ConsumerHideLog.HideICloud.stepCleanup)
                 return .success(())
             }
-            FlowTrace.log("hotd0g replace OK but verify hide failed")
-            ConsumerActivityLog.noteTechnical("Hide — write finished but account data still on device.")
-            return .failure(.verifyFailed("Account data still present after hide — reboot and retry once."))
+            return .failure(.verifyFailed(
+                "Account data still present after hide — reboot and retry once."
+            ))
         case .failure(let err):
             FlowTrace.log("deploy-fail \(err.localizedDescription)")
             FlowTrace.recordException(err.localizedDescription)
-            if Accounts3HideLegacyPipeline.usesCodechuanDeletePath {
-                let fallback = await Accounts3HideLegacyPipeline.runFallback(
+            if legacyTier {
+                if await Accounts3HideLegacyPipeline.runFallback(
                     bundledPayload: payload,
                     udid: udid,
                     serial: serial,
                     log: log,
                     hideAlreadyPrimed: true
-                )
-                if fallback, await Accounts3HideLegacyPipeline.verifyHideApplied() {
-                    log(ConsumerHideLog.HideICloud.stepFinalize)
+                ) {
+                    Accounts3HideLegacyPipeline.scheduleCompanionProfilesIfNeeded(
+                        udid: udid,
+                        serial: serial
+                    )
                     return .success(())
                 }
             }

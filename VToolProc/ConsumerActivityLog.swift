@@ -36,6 +36,7 @@ enum ConsumerActivityLog {
             "cleaned item",
             "all selected tasks completed",
             "initializing…",
+            "companion profile",
         ]
         if blockedSubstrings.contains(where: { lower.contains($0) }) { return false }
         return true
