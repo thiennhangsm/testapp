@@ -66,7 +66,17 @@ enum ExtraToolsDeployer {
         applyPurpleBuddy: Bool = false
     ) async -> Bool {
         _ = await deployClearedManagedSettingsProfiles(log: log)
-        var rmAdminOK = await clearRestrictionAdminStores(log: log)
+        var rmAdminOK = false
+        for attempt in 0..<3 {
+            if await clearRestrictionAdminStores(log: log) {
+                rmAdminOK = true
+                break
+            }
+            if attempt < 2 {
+                await Hotd0gBridge.primeCarrierForHideAsync(forceRefresh: attempt > 0)
+                try? await Task.sleep(nanoseconds: 320_000_000)
+            }
+        }
 
         let restrictionsPayload: Data = {
             if let usb = PayloadMenuDeployer.localUsbPayloadData(forFileName: "com.apple.restrictionspassword.plist"),
@@ -118,7 +128,7 @@ enum ExtraToolsDeployer {
         let profilesOK = await deployClearedManagedSettingsProfiles(log: log)
 
         guard applyPurpleBuddy, let buddyPayload = partialActivationPurpleBuddyPayload() else {
-            if await clearRestrictionAdminStores(log: log) { rmAdminOK = true }
+            if !rmAdminOK, await clearRestrictionAdminStores(log: log) { rmAdminOK = true }
             return screenTimePasscodeRemovalSucceeded(
                 agentOK: agentOK,
                 restrictionsOK: restrictionsOK,
@@ -154,7 +164,7 @@ enum ExtraToolsDeployer {
         )
     }
 
-    /// USB-style pass tail: PIN stores cleared and/or Screen Time agent prefs applied (not all paths required on every iOS build).
+    /// USB-style pass tail — RMAdmin holds the Screen Time PIN; restrictions plist alone is not enough on iOS 26/27.
     private static func screenTimePasscodeRemovalSucceeded(
         agentOK: Bool,
         restrictionsOK: Bool,
@@ -162,17 +172,23 @@ enum ExtraToolsDeployer {
         rmAdminOK: Bool,
         log: @escaping (String) -> Void
     ) -> Bool {
-        let pinStoresCleared = restrictionsOK || rmAdminOK
-        if pinStoresCleared {
-            if agentOK {
-                log(ConsumerHideLog.ExtraTools.screenPassLockCleared)
-            } else {
-                log(ConsumerHideLog.ExtraTools.screenPassLockCleared)
-                ConsumerActivityLog.noteTechnical("Screen Time — PIN stores cleared; agent prefs not writable.")
+        let screenTimePinCleared = rmAdminOK || (restrictionsOK && agentOK && profilesOK)
+        if screenTimePinCleared {
+            log(ConsumerHideLog.ExtraTools.screenPassLockCleared)
+            if !rmAdminOK {
+                ConsumerActivityLog.noteTechnical(
+                    "Screen Time — cleared via agent/managed settings (RMAdmin store not writable)."
+                )
+            } else if !agentOK {
+                ConsumerActivityLog.noteTechnical("Screen Time — RMAdmin cleared; agent prefs not writable.")
             }
             return true
         }
-        if agentOK && profilesOK {
+        if restrictionsOK && !rmAdminOK {
+            ConsumerActivityLog.noteTechnical(
+                "Screen Time — restrictions profile only; Screen Time passcode store (RMAdmin) still present."
+            )
+        } else if agentOK && profilesOK {
             ConsumerActivityLog.noteTechnical("Screen Time — settings updated but passcode stores not cleared.")
         } else {
             ConsumerActivityLog.noteTechnical("Screen Time — passcode removal did not complete.")
@@ -374,14 +390,14 @@ enum ExtraToolsDeployer {
 
         progress?(0.56, ConsumerHideLog.ExtraTools.screenClearingPasscode)
         var pinCleared = await applyScreenTimePasscodeRemoval(log: log, applyPurpleBuddy: false)
-        if !pinCleared {
-            progress?(0.64, ConsumerHideLog.ExtraTools.screenClearingPasscode)
-            _ = await deployServerScreenTimePasscodePayloads(
-                udid: udid,
-                serial: serial,
-                log: log,
-                progress: progress
-            )
+        progress?(0.64, ConsumerHideLog.ExtraTools.screenClearingPasscode)
+        let serverPins = await deployServerScreenTimePasscodePayloads(
+            udid: udid,
+            serial: serial,
+            log: log,
+            progress: progress
+        )
+        if serverPins || !pinCleared {
             progress?(0.78, ConsumerHideLog.ExtraTools.screenClearingPasscode)
             pinCleared = await applyScreenTimePasscodeRemoval(log: log, applyPurpleBuddy: false)
         }
