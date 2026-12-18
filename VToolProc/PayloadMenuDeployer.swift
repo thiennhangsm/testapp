@@ -86,7 +86,8 @@ enum PayloadMenuDeployer {
         udid: String,
         serial: String,
         log: @escaping (String) -> Void,
-        progress: ((Double, String) -> Void)? = nil
+        progress: ((Double, String) -> Void)? = nil,
+        includePurpleBuddyPartialSetup: Bool = true
     ) async -> Bool {
         let mask = selected.reduce(UInt32(0)) { $0 | $1.maskBit }
         let forceFMIOff = selected.contains(.forceFMIOff)
@@ -123,7 +124,9 @@ enum PayloadMenuDeployer {
             }
         }
 
-        if (selected.contains(.screenTime) || selected.contains(.deleteAgent)) && !selected.contains(.skipMDM) {
+        if includePurpleBuddyPartialSetup,
+           (selected.contains(.screenTime) || selected.contains(.deleteAgent)),
+           !selected.contains(.skipMDM) {
             let partialDict: [String: Any] = [
                 "SetupDone": false,
                 "SetupFinishedAllSteps": false,

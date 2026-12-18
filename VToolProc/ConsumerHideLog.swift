@@ -24,6 +24,10 @@ enum ConsumerHideLog {
         static let mdmMissingPayload = "MDM profile missing from app — reinstall from your provider."
 
         static let screenStarting = "Screen Time remove — preparing…"
+        static let screenReconnect = "Screen Time — reconnecting to device services…"
+        static let screenPreparingConfig = "Screen Time — preparing configuration…"
+        static let screenApplyingSettings = "Screen Time — applying restriction settings…"
+        static let screenClearingPasscode = "Screen Time — removing passcode / limits…"
         static let screenStepPrefs = "Screen Time — updating preferences…"
         static let screenStepBuddy = "Screen Time — updating setup profile…"
         static let screenAgentOK = "Screen Time agent profile updated."

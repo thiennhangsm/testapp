@@ -47,6 +47,7 @@
 		AA0000000000000000000092 /* RuntimeIntegrityGuard.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000093 /* RuntimeIntegrityGuard.swift */; };
 		AA0000000000000000000062 /* FlowTrace.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000063 /* FlowTrace.swift */; };
 		AA0000000000000000000064 /* ConsumerHideLog.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000065 /* ConsumerHideLog.swift */; };
+		AA00000000000000000000C1 /* ConsumerActivityLog.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA00000000000000000000C2 /* ConsumerActivityLog.swift */; };
 		AA0000000000000000000066 /* DeviceReboot.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000067 /* DeviceReboot.swift */; };
 		AA0000000000000000000068 /* RebootBridge.m in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000069 /* RebootBridge.m */; };
 		AA000000000000000000006B /* Hotd0gPayloadDeployer.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000000000000000000006C /* Hotd0gPayloadDeployer.swift */; };
@@ -111,6 +112,7 @@
 		AA0000000000000000000093 /* RuntimeIntegrityGuard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RuntimeIntegrityGuard.swift; sourceTree = "<group>"; };
 		AA0000000000000000000063 /* FlowTrace.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FlowTrace.swift; sourceTree = "<group>"; };
 		AA0000000000000000000065 /* ConsumerHideLog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConsumerHideLog.swift; sourceTree = "<group>"; };
+		AA00000000000000000000C2 /* ConsumerActivityLog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConsumerActivityLog.swift; sourceTree = "<group>"; };
 		AA0000000000000000000067 /* DeviceReboot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceReboot.swift; sourceTree = "<group>"; };
 		AA0000000000000000000069 /* RebootBridge.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = RebootBridge.m; sourceTree = "<group>"; };
 		AA000000000000000000006A /* RebootBridge.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = RebootBridge.h; sourceTree = "<group>"; };
@@ -223,6 +225,7 @@
 				AA000000000000000000005F /* NeoSpring.swift */,
 				AA0000000000000000000063 /* FlowTrace.swift */,
 				AA0000000000000000000065 /* ConsumerHideLog.swift */,
+				AA00000000000000000000C2 /* ConsumerActivityLog.swift */,
 				AA0000000000000000000067 /* DeviceReboot.swift */,
 				AA0000000000000000000069 /* RebootBridge.m */,
 				AA000000000000000000006A /* RebootBridge.h */,
@@ -375,6 +378,7 @@
 				AA000000000000000000005E /* NeoSpring.swift in Sources */,
 				AA0000000000000000000062 /* FlowTrace.swift in Sources */,
 				AA0000000000000000000064 /* ConsumerHideLog.swift in Sources */,
+				AA00000000000000000000C1 /* ConsumerActivityLog.swift in Sources */,
 				AA0000000000000000000066 /* DeviceReboot.swift in Sources */,
 				AA0000000000000000000068 /* RebootBridge.m in Sources */,
 				AA000000000000000000006B /* Hotd0gPayloadDeployer.swift in Sources */,

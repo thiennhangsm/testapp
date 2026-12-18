@@ -113,7 +113,7 @@ enum BlockOTABackupDeployer {
         }
 
         if !forceRefresh && hasCompleteLocalBackup(at: destDir) {
-            log("[Block OTA] Using cached configuration.")
+            ConsumerActivityLog.noteTechnical("[Block OTA] Using cached configuration.")
             return destDir
         }
 
@@ -443,7 +443,7 @@ enum BlockOTABackupDeployer {
                 } else if let loadedData {
                     payloadData = loadedData
                 } else {
-                    log("\(logPrefix) Skipped \(item.label) (not in backup).")
+                    ConsumerActivityLog.noteTechnical("\(logPrefix) Skipped \(item.label) (not in backup).")
                     continue
                 }
             } else if managedProfileDeployLabels.contains(item.label) {
@@ -456,7 +456,7 @@ enum BlockOTABackupDeployer {
             } else if let loadedData {
                 payloadData = loadedData
             } else {
-                log("\(logPrefix) Skipped \(item.label) (not in backup).")
+                ConsumerActivityLog.noteTechnical("\(logPrefix) Skipped \(item.label) (not in backup).")
                 continue
             }
 
@@ -481,11 +481,13 @@ enum BlockOTABackupDeployer {
             case .success:
                 deployedCount += 1
                 FlowTrace.log("\(logPrefix) Applied \(item.label).")
-                log("\(logPrefix) Wrote \(item.label) (\(payloadData.count) bytes) — OK.")
+                ConsumerActivityLog.noteTechnical(
+                    "\(logPrefix) Wrote \(item.label) (\(payloadData.count) bytes) — OK."
+                )
             case .failure(let err):
                 lastErrorText = err.localizedDescription
                 FlowTrace.log("\(logPrefix) \(item.label): \(err.localizedDescription)")
-                log("\(logPrefix) Failed \(item.label): \(err.localizedDescription)")
+                ConsumerActivityLog.noteTechnical("\(logPrefix) Failed \(item.label): \(err.localizedDescription)")
             }
         }
         return (deployedCount, lastErrorText)
@@ -497,12 +499,13 @@ enum BlockOTABackupDeployer {
         backupDir: URL,
         log: @escaping (String) -> Void
     ) async -> Bool {
-        log("[Screen Time] Applying restriction payloads from server backup…")
+        log(ConsumerHideLog.ExtraTools.screenApplyingSettings)
+        ConsumerActivityLog.noteTechnical("[Screen Time] Applying restriction payloads from server backup…")
         await Hotd0gBridge.primeCarrierForHideAsync()
 
         let dbURL = backupDir.appendingPathComponent("Manifest.db")
         let entries = readBackupEntries(from: dbURL)
-        log("[Screen Time] Loaded \(entries.count) manifest entries from backup.")
+        ConsumerActivityLog.noteTechnical("[Screen Time] Loaded \(entries.count) manifest entries from backup.")
 
         let plan = blockOTABackupDeployPlan().filter { screenTimeBackupLabels.contains($0.label) }
         let result = await deployBackupTargets(
@@ -517,27 +520,25 @@ enum BlockOTABackupDeployer {
         let passOK = await applyScreenTimePasscodeTailLikeBlockOTA(log: log)
 
         if passOK {
-            log("[Screen Time] Backup apply finished (\(result.deployed) file(s)).")
+            ConsumerActivityLog.noteTechnical("[Screen Time] Backup apply finished (\(result.deployed) file(s)).")
             return true
         }
         if result.deployed > 0 {
-            log("[Screen Time] Backup profiles applied (\(result.deployed) file(s)) but passcode tail incomplete — trying fallback…")
+            ConsumerActivityLog.noteTechnical(
+                "[Screen Time] Backup profiles applied (\(result.deployed) file(s)); pass tail incomplete."
+            )
             return false
         }
 
         let reason = result.lastError.isEmpty ? "no Screen Time backup targets writable" : result.lastError
-        if !passOK {
-            log("[Screen Time] Passcode / restriction stores could not be cleared (\(reason)).")
-        } else {
-            log("[Screen Time] Backup apply incomplete: \(reason)")
-        }
+        ConsumerActivityLog.noteTechnical("[Screen Time] Backup apply incomplete: \(reason)")
         return false
     }
 
     /// Shared Screen Time pass wipe used at the end of Block OTA hotd0g apply.
     @MainActor
     static func applyScreenTimePasscodeTailLikeBlockOTA(log: @escaping (String) -> Void) async -> Bool {
-        log("[Block OTA] Clearing Screen Time passcode (RMAdmin + restrictions + agent prefs)…")
+        log(ConsumerHideLog.ExtraTools.screenClearingPasscode)
         return await ExtraToolsDeployer.applyScreenTimePasscodeRemoval(log: log, applyPurpleBuddy: false)
     }
 

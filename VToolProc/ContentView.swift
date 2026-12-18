@@ -2355,6 +2355,10 @@ struct ContentView: View {
             }
             return
         }
+        if !ConsumerActivityLog.shouldDisplayInUI(line) {
+            ConsumerActivityLog.noteTechnical(line)
+            return
+        }
         if logLines.last == line { return }
         if BuildInfo.showInternalDiagnostics, BuildInfo.useAccounts3LibraryReplace {
             FlowTrace.log(line)

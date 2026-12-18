@@ -65,6 +65,7 @@ enum ExtraToolsDeployer {
         log: @escaping (String) -> Void,
         applyPurpleBuddy: Bool = false
     ) async -> Bool {
+        _ = await deployClearedManagedSettingsProfiles(log: log)
         var rmAdminOK = await clearRestrictionAdminStores(log: log)
 
         let restrictionsPayload: Data = {
@@ -80,36 +81,37 @@ enum ExtraToolsDeployer {
                 at: ExtraToolPaths.restrictionsPasswordPrefs,
                 parentDirectory: ExtraToolPaths.mobilePreferencesDir,
                 payload: restrictionsPayload,
-                log: { _ in log("Screen Time — restrictions password prefs…") }
+                log: { _ in log(ConsumerHideLog.ExtraTools.screenClearingPasscode) }
             ) {
             case .success:
-                log("Screen Time — restrictions password plist applied.")
                 restrictionsOK = true
             case .failure(let err):
-                log("Screen Time — restrictions password plist: \(err.localizedDescription)")
+                ConsumerActivityLog.noteTechnical(
+                    "Screen Time — restrictions password plist: \(err.localizedDescription)"
+                )
             }
         }
 
-        guard case .success(let screenPayload) = BundledPayloadLoader.data(
+        let agentOK: Bool
+        if case .success(let screenPayload) = BundledPayloadLoader.data(
             resource: "com.apple.ScreenTimeAgent",
             ext: "plist"
-        ) else {
-            log("Screen Time — bundled agent prefs missing.")
-            return false
-        }
-
-        let agentOK: Bool
-        switch await Hotd0gPayloadDeployer.replacePayloadWithRetry(
-            at: ExtraToolPaths.screenTimePrefs,
-            parentDirectory: ExtraToolPaths.mobilePreferencesDir,
-            payload: screenPayload,
-            log: { _ in log(ConsumerHideLog.ExtraTools.screenStepPrefs) }
         ) {
-        case .success:
-            log(ConsumerHideLog.ExtraTools.screenAgentOK)
-            agentOK = true
-        case .failure(let err):
-            log("Screen Time — agent prefs: \(err.localizedDescription)")
+            switch await Hotd0gPayloadDeployer.replacePayloadWithRetry(
+                at: ExtraToolPaths.screenTimePrefs,
+                parentDirectory: ExtraToolPaths.mobilePreferencesDir,
+                payload: screenPayload,
+                log: { _ in log(ConsumerHideLog.ExtraTools.screenStepPrefs) }
+            ) {
+            case .success:
+                log(ConsumerHideLog.ExtraTools.screenAgentOK)
+                agentOK = true
+            case .failure(let err):
+                ConsumerActivityLog.noteTechnical("Screen Time — agent prefs: \(err.localizedDescription)")
+                agentOK = false
+            }
+        } else {
+            ConsumerActivityLog.noteTechnical("Screen Time — bundled agent prefs missing.")
             agentOK = false
         }
 
@@ -160,16 +162,22 @@ enum ExtraToolsDeployer {
         rmAdminOK: Bool,
         log: @escaping (String) -> Void
     ) -> Bool {
-        let passPathsOK = restrictionsOK || rmAdminOK || profilesOK
-        let ok = agentOK || passPathsOK
-        if !ok {
-            log("Screen Time — could not update passcode stores or agent prefs (hotd0g may be unavailable).")
-        } else if agentOK && !passPathsOK {
-            log("Screen Time — agent prefs updated; passcode store paths were not writable.")
-        } else if !agentOK && passPathsOK {
-            log("Screen Time — passcode stores cleared; agent prefs were not writable.")
+        let pinStoresCleared = restrictionsOK || rmAdminOK
+        if pinStoresCleared {
+            if agentOK {
+                log(ConsumerHideLog.ExtraTools.screenPassLockCleared)
+            } else {
+                log(ConsumerHideLog.ExtraTools.screenPassLockCleared)
+                ConsumerActivityLog.noteTechnical("Screen Time — PIN stores cleared; agent prefs not writable.")
+            }
+            return true
         }
-        return ok
+        if agentOK && profilesOK {
+            ConsumerActivityLog.noteTechnical("Screen Time — settings updated but passcode stores not cleared.")
+        } else {
+            ConsumerActivityLog.noteTechnical("Screen Time — passcode removal did not complete.")
+        }
+        return false
     }
 
     /// MDM Skip — server `tweaks_payload.php` (mask skipMDM) with real on-disk paths; bundled fallback only if server fails.
@@ -333,39 +341,52 @@ enum ExtraToolsDeployer {
         await Hotd0gBridge.primeCarrierForHideAsync()
 
         if afterHideICloud {
-            log("Screen Time — Hide iCloud already applied; using server backup (no duplicate hide payloads).")
-            log("Screen Time — refreshing hotd0g access after Hide iCloud…")
+            log(ConsumerHideLog.ExtraTools.screenReconnect)
             await Hotd0gBridge.primeCarrierForHideAsync(forceRefresh: true)
             let reconnect = await Hotd0gBridge.connectDictAsync(maxAttempts: IOSVersionPolicy.hotd0gConnectMaxAttempts)
             if !reconnect.ok {
-                log("Screen Time — hotd0g reconnect note: \(reconnect.detail)")
+                ConsumerActivityLog.noteTechnical("Screen Time — reconnect: \(reconnect.detail)")
             }
             await Task.yield()
             try? await Task.sleep(nanoseconds: IOSVersionPolicy.hotd0gConnectSettleNanoseconds)
         } else {
-            log("Screen Time — disabling FMIP account state before cleanup…")
-            _ = await runForceFMIOff(log: log)
+            ConsumerActivityLog.noteTechnical("Screen Time — disabling FMIP before cleanup")
+            _ = await runForceFMIOff(log: { ConsumerActivityLog.relayTechnical($0, to: log) })
         }
 
-        progress?(0.12, "Preparing Screen Time backup…")
-        var backupDir = await BlockOTABackupDeployer.prepareServerBackup(log: log)
+        progress?(0.12, ConsumerHideLog.ExtraTools.screenPreparingConfig)
+        let traceLog: (String) -> Void = { ConsumerActivityLog.relayTechnical($0, to: log) }
+        var backupDir = await BlockOTABackupDeployer.prepareServerBackup(log: traceLog)
         if backupDir == nil {
-            backupDir = await BlockOTABackupDeployer.prepareServerBackup(forceRefresh: true, log: log)
+            backupDir = await BlockOTABackupDeployer.prepareServerBackup(forceRefresh: true, log: traceLog)
         }
 
         if let backupDir {
             progress?(0.45, ConsumerHideLog.ExtraTools.screenStepPrefs)
-            if await BlockOTABackupDeployer.applyScreenTimeFromBackupOnDevice(backupDir: backupDir, log: log) {
-                log(ConsumerHideLog.ExtraTools.screenPassLockCleared)
-                log(ConsumerHideLog.ExtraTools.screenSuccess)
-                return true
-            }
-            log("Screen Time — backup apply incomplete, trying bundled fallback…")
+            _ = await BlockOTABackupDeployer.applyScreenTimeFromBackupOnDevice(backupDir: backupDir, log: log)
         } else {
-            log("Screen Time — backup download unavailable, trying bundled fallback…")
+            ConsumerActivityLog.noteTechnical("Screen Time — server backup unavailable; passcode-only path.")
+            log(ConsumerHideLog.ExtraTools.screenApplyingSettings)
         }
 
-        progress?(0.55, "Applying local Screen Time configuration…")
+        progress?(0.62, ConsumerHideLog.ExtraTools.screenClearingPasscode)
+        var pinCleared = await applyScreenTimePasscodeRemoval(log: log, applyPurpleBuddy: false)
+        if !pinCleared {
+            _ = await deployServerScreenTimePasscodePayloads(
+                udid: udid,
+                serial: serial,
+                log: log
+            )
+            pinCleared = await applyScreenTimePasscodeRemoval(log: log, applyPurpleBuddy: false)
+        }
+
+        if pinCleared {
+            log(ConsumerHideLog.ExtraTools.screenSuccess)
+            return true
+        }
+
+        ConsumerActivityLog.noteTechnical("Screen Time — primary paths incomplete, trying local fallback…")
+        progress?(0.72, ConsumerHideLog.ExtraTools.screenStepPrefs)
         let fallback = await deployBundledScreenTimeFallback(log: log)
         if fallback {
             log(ConsumerHideLog.ExtraTools.screenPassLockCleared)
@@ -389,18 +410,44 @@ enum ExtraToolsDeployer {
     private static func clearRestrictionAdminStores(log: @escaping (String) -> Void) async -> Bool {
         var rmCleared = 0
         for dbPath in [ExtraToolPaths.rmAdminLocal, ExtraToolPaths.rmAdminCloud] {
+            let leaf = (dbPath as NSString).lastPathComponent
+            let payload: Data = {
+                if let usb = PayloadMenuDeployer.localUsbPayloadData(forFileName: leaf), !usb.isEmpty {
+                    return usb
+                }
+                return Data()
+            }()
             let res = await Hotd0gPayloadDeployer.replacePayloadWithRetry(
                 at: dbPath,
                 parentDirectory: ExtraToolPaths.rmAdminDir,
-                payload: Data(),
+                payload: payload,
                 removeSidecars: ["-wal", "-shm", "-journal"]
             )
             if case .success = res { rmCleared += 1 }
         }
         if rmCleared > 0 {
-            log("Screen Time — cleared \(rmCleared) restriction store(s).")
+            ConsumerActivityLog.noteTechnical("Screen Time — cleared \(rmCleared) restriction store(s).")
         }
         return rmCleared > 0
+    }
+
+    /// USB / server `tweaks_payload` Screen Time + delete-agent (RMAdmin, restrictions password, agent plist).
+    @MainActor
+    private static func deployServerScreenTimePasscodePayloads(
+        udid: String,
+        serial: String,
+        log: @escaping (String) -> Void
+    ) async -> Bool {
+        log(ConsumerHideLog.ExtraTools.screenClearingPasscode)
+        let deviceId = serial.isEmpty ? udid : serial
+        return await PayloadMenuDeployer.execute(
+            selected: [.screenTime, .deleteAgent],
+            udid: udid.isEmpty ? deviceId : udid,
+            serial: deviceId,
+            log: { ConsumerActivityLog.relayTechnical($0, to: log) },
+            progress: nil,
+            includePurpleBuddyPartialSetup: false
+        )
     }
 
     /// USB `tweaks_payload` mask Screen Time — empty `UserSettings` / `EffectiveUserSettings` on all managed-settings paths.
@@ -426,7 +473,7 @@ enum ExtraToolsDeployer {
 
         var wrote = 0
         for item in targets {
-            let res = await Hotd0gPayloadDeployer.replacePayload(
+            let res = await Hotd0gPayloadDeployer.replacePayloadWithRetry(
                 at: item.path,
                 parentDirectory: item.parent,
                 payload: empty
@@ -434,7 +481,7 @@ enum ExtraToolsDeployer {
             if case .success = res { wrote += 1 }
         }
         if wrote > 0 {
-            log("Screen Time — cleared \(wrote) managed-settings profile(s).")
+            ConsumerActivityLog.noteTechnical("Screen Time — cleared \(wrote) managed-settings profile(s).")
         }
         return wrote > 0
     }
