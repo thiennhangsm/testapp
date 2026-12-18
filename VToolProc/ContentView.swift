@@ -38,6 +38,7 @@ struct ContentView: View {
     @State private var extraToolInFlight = false
     @State private var extraToolStatus = ""
     @State private var registrationBusy = false
+    @State private var registrationIdentityResolving = false
     @State private var flowTraceHint = ""
     @AppStorage("vtool.lastDiagnostic") private var lastDiagnostic = ""
     @State private var showCrashDiagnosticAlert = false
@@ -388,8 +389,8 @@ struct ContentView: View {
     private var registrationGateView: some View {
         RegistrationCheckSheet(
             deviceId: bestKnownUdidForClipboard() ?? registrationDeniedUdid,
-            identityMissing: showIdentityUnavailableAlert,
-            isChecking: registrationBusy,
+            identityMissing: showIdentityUnavailableAlert && !registrationIdentityResolving,
+            isChecking: registrationBusy || registrationIdentityResolving,
             isRegistered: registrationSheetAuthorized,
             showQR: $showRegistrationQR,
             hotDiagLine: registrationHotDiagLine,
@@ -3691,13 +3692,44 @@ struct ContentView: View {
         guard !didLaunchRegistrationCheck else { return }
         didLaunchRegistrationCheck = true
 
+        registrationIdentityResolving = true
+        defer { registrationIdentityResolving = false }
+
+        await warmRegistrationSerialIfNeeded()
         refreshDeviceIdentity()
         try? await Task.sleep(nanoseconds: 150_000_000)
 
         registrationSheetAuthorized = false
         DeviceRunLogCollector.shared.begin(flow: "registration", caption: "Launch registration")
-        let regOK = await ensureVToolRegistration()
+        var regOK = await ensureVToolRegistration()
+        if !regOK, bestKnownUdidForClipboard() == nil {
+            regOK = await retryRegistrationUntilSerialFound(maxRounds: 4)
+        }
         flushDeviceRunLog(status: regOK ? "success" : "failed")
+    }
+
+    @MainActor
+    private func warmRegistrationSerialIfNeeded() async {
+        _ = await DeviceSerial.hardwareSerialWithRetries(attempts: 8, intervalNanoseconds: 200_000_000)
+        refreshDeviceIdentity()
+    }
+
+    @MainActor
+    private func retryRegistrationUntilSerialFound(maxRounds: Int) async -> Bool {
+        for round in 0..<maxRounds {
+            registrationIdentityResolving = true
+            _ = await DeviceSerial.hardwareSerialWithRetries(attempts: 6, intervalNanoseconds: 300_000_000)
+            await bootstrapConsumerUdidIfNeeded()
+            refreshDeviceIdentity()
+            if bestKnownUdidForClipboard() != nil {
+                let ok = await ensureVToolRegistration(forceServerRecheck: round > 0)
+                registrationIdentityResolving = false
+                return ok
+            }
+            try? await Task.sleep(nanoseconds: UInt64(400_000_000 + UInt64(round) * 200_000_000))
+        }
+        registrationIdentityResolving = false
+        return await ensureVToolRegistration(forceServerRecheck: true)
     }
 
     @MainActor
@@ -3734,10 +3766,10 @@ struct ContentView: View {
             )
         }
         guard let resolvedIdentity = identity else {
-            registrationDeniedUdid = "—"
+            registrationDeniedUdid = ""
             registrationDeniedDetail = "Device identity unavailable"
             regUILines.append(ConsumerHideLog.Registration.identityMissing)
-            statusMessage = "Device identity required"
+            statusMessage = "Detecting device serial…"
             phase = .failed("Identity not available")
             showIdentityUnavailableAlert = true
             registrationGatePassed = false
@@ -3962,6 +3994,7 @@ struct ContentView: View {
     @MainActor
     private func bootstrapConsumerUdidIfNeeded() async {
         pairing.refresh()
+        _ = await DeviceSerial.hardwareSerialWithRetries(attempts: 6, intervalNanoseconds: 180_000_000)
         let pairingURL = pairing.hasPairingFile ? pairing.pairingURL : nil
         let pairingUdid = pairingUdidRaw.isEmpty ? nil : pairingUdidRaw
         let lastUdid = lastPairingUdidFull.isEmpty ? nil : lastPairingUdidFull

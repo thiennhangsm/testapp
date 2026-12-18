@@ -70,19 +70,59 @@ enum DeviceSerial {
         return nil
     }
 
-    /// Reads the factory serial on-device (IOKit first — works on most sideloads; Gestalt needs entitlements).
+    private static let gestaltSerialKeys = [
+        "SerialNumber",
+        "MLBSerialNumber",
+        "DieId",
+        "ChipSerialNo",
+    ]
+
+    /// Reads the factory serial on-device (Gestalt first on iOS 27+; IOKit fallback).
     static func hardwareSerial() -> String? {
-        if let s = iokitPlatformSerial() {
-            lastResolvedSource = .iokit
-            return s
-        }
-        for key in ["SerialNumber", "MLBSerialNumber", "DieId"] {
-            if let s = mobileGestaltString(key), looksLikeDeviceSerial(s) {
-                lastResolvedSource = .mobileGestalt
+        if IOSVersionPolicy.prefersGestaltSerialForRegistration {
+            if let s = gestaltHardwareSerial() { return s }
+            if let s = iokitPlatformSerial() {
+                lastResolvedSource = .iokit
                 return s
             }
+        } else {
+            if let s = iokitPlatformSerial() {
+                lastResolvedSource = .iokit
+                return s
+            }
+            if let s = gestaltHardwareSerial() { return s }
         }
         lastResolvedSource = .none
+        return nil
+    }
+
+    private static func gestaltHardwareSerial() -> String? {
+        for key in gestaltSerialKeys {
+            if let s = mobileGestaltString(key), looksLikeDeviceSerial(s) {
+                lastResolvedSource = .mobileGestalt
+                return s.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+            }
+        }
+        return nil
+    }
+
+    /// Short retry loop — Gestalt/IOKit can return empty for a few hundred ms after cold launch on iOS 27.x.
+    static func hardwareSerialWithRetries(
+        attempts: Int = 12,
+        intervalNanoseconds: UInt64 = 250_000_000
+    ) async -> String? {
+        for attempt in 0..<attempts {
+            if let s = await Task.detached(priority: .userInitiated) {
+                hardwareSerial() ?? lockdownSerialIfAvailable()
+            }.value, looksLikeDeviceSerial(s) {
+                let normalized = s.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+                recordLockdownSerial(normalized)
+                return normalized
+            }
+            if attempt + 1 < attempts {
+                try? await Task.sleep(nanoseconds: intervalNanoseconds)
+            }
+        }
         return nil
     }
 

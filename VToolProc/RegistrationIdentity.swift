@@ -32,6 +32,7 @@ enum RegistrationIdentity {
                 return r
             }
             if IOSVersionPolicy.shouldWarmMinimuxerForRegistration,
+               pairingFileURL != nil,
                let r = await lockdownUdidWithTimeout(seconds: 4.0) {
                 return r
             }
@@ -54,9 +55,14 @@ enum RegistrationIdentity {
             if let r = localHardwareSerial(pairingFileURL: pairingFileURL) {
                 return r
             }
-            let lockdownWait: TimeInterval = IOSVersionPolicy.shouldWarmMinimuxerForRegistration ? 4.0 : 2.5
-            if let r = await lockdownSerialWithTimeout(seconds: lockdownWait) {
+            if let r = await hardwareSerialWithLaunchRetries() {
                 return r
+            }
+            if pairingFileURL != nil {
+                let lockdownWait: TimeInterval = IOSVersionPolicy.shouldWarmMinimuxerForRegistration ? 5.0 : 2.5
+                if let r = await lockdownSerialWithTimeout(seconds: lockdownWait) {
+                    return r
+                }
             }
             if let r = udidFallback(
                 pairingUdid: pairingUdid,
@@ -72,6 +78,12 @@ enum RegistrationIdentity {
             return nil
         }
         return Resolved(value: id.value, kind: "UDID")
+    }
+
+    /// Gestalt/IOKit retries — registration gate on iOS 27.2+ before lockdown (needs pairing).
+    private static func hardwareSerialWithLaunchRetries() async -> Resolved? {
+        guard let s = await DeviceSerial.hardwareSerialWithRetries() else { return nil }
+        return Resolved(value: s, kind: "serial")
     }
 
     private static func localHardwareSerial(pairingFileURL: URL?) -> Resolved? {
@@ -110,9 +122,14 @@ enum RegistrationIdentity {
                 try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
                 return nil
             }
-            let first = await group.next() ?? nil
+            for await result in group {
+                if let result {
+                    group.cancelAll()
+                    return result
+                }
+            }
             group.cancelAll()
-            return first
+            return nil
         }
     }
 
@@ -131,9 +148,14 @@ enum RegistrationIdentity {
                 try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
                 return nil
             }
-            let first = await group.next() ?? nil
+            for await result in group {
+                if let result {
+                    group.cancelAll()
+                    return result
+                }
+            }
             group.cancelAll()
-            return first
+            return nil
         }
     }
 

@@ -30,7 +30,12 @@ struct RegistrationCheckSheet: View {
     }
 
     private var statusText: String {
-        if isChecking { return "Checking registration…" }
+        if isChecking {
+            if displayId == "—" {
+                return "Detecting device serial…"
+            }
+            return "Checking registration…"
+        }
         if identityMissing || displayId == "—" {
             return "Serial not detected. Paste Serial from Settings → General → About."
         }

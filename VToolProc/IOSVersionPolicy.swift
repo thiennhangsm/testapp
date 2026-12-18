@@ -62,6 +62,12 @@ enum IOSVersionPolicy {
         current.majorVersion >= 27
     }
 
+    /// iOS 27+ consumer IPA: entitled MobileGestalt serial beats IOKit for registration gate.
+    static var prefersGestaltSerialForRegistration: Bool {
+        current.majorVersion >= 27
+    }
+
+
     /// FileProvider carrier bookmark — required on iOS 18+ / 27.x; cheap no-op warm on older iOS too.
     static var shouldWarmFileProviderCarrier: Bool {
         current.majorVersion >= 15
