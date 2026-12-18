@@ -67,12 +67,13 @@ enum Hotd0gPayloadDeployer {
             }
         }
 
-        let reach = await Hotd0gBridge.reachForWriteAsync(path: absolutePath, parentDir: parentDirectory)
-        FlowTrace.log("hotd0g reach ok=\(reach.ok) method=\(reach.method) writable=\(reach.writable) \(reach.detail.prefix(120))")
-        guard reach.ok else {
-            return .failure(.grantFailed(reach.detail))
+        let resolved = await Hotd0gBridge.resolveWritablePathAsync(path: absolutePath, parentDir: parentDirectory)
+        let reach = resolved.grant
+        FlowTrace.log("hotd0g reach ok=\(resolved.ok) method=\(reach.method) writable=\(reach.writable) \(reach.detail.prefix(120))")
+        guard resolved.ok else {
+            return .failure(.grantFailed(reach.detail.isEmpty ? "Library path not granted" : reach.detail))
         }
-        let writePath = reach.resolved.isEmpty ? absolutePath : reach.resolved
+        let writePath = resolved.writePath
         if writePath == absolutePath {
             FlowTrace.log("Access OK (\(reach.method)) → \(writePath)")
         } else {

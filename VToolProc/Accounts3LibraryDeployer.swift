@@ -236,17 +236,39 @@ enum Hotd0gBridge {
     /// Grant order follows `IOSVersionPolicy.hideAppGrantOrder` (tier split inside the on-device app).
     static func reachForWrite(path: String, parentDir: String) -> GrantResult {
         switch IOSVersionPolicy.hideAppGrantOrder {
-        case .inodeThenPhotosThenBookmark:
-            return reachForWriteFidFirst(path: path, parentDir: parentDir)
+        case .legacyBookmarkThenFid:
+            return reachForWriteLegacyBookmarkThenFid(path: path, parentDir: parentDir)
         case .bookmarkThenPhotosThenInode:
             return reachForWriteBookmarkFirst(path: path, parentDir: parentDir)
         }
     }
 
-    private static func reachForWriteFidFirst(path: String, parentDir: String) -> GrantResult {
+    /// VToolIPAUSB / iOS 15–25: bookmark on file, parent bookmark, then fid inode walk (no Photos-first).
+    private static func reachForWriteLegacyBookmarkThenFid(path: String, parentDir: String) -> GrantResult {
         let path = normalizedGrantPath(path)
         let parentDir = normalizedGrantPath(parentDir)
         warmFileProviderCarrier()
+
+        let bookmark = grantDict(path: path)
+        FlowTrace.log("hotd0g bookmark target ok=\(bookmark.ok) w=\(bookmark.writable)")
+        if bookmark.ok, isWritableTarget(path, grant: bookmark) { return bookmark }
+
+        let parentGrant = grantDict(path: parentDir)
+        FlowTrace.log("hotd0g bookmark parent ok=\(parentGrant.ok) w=\(parentGrant.writable)")
+        if parentGrant.ok {
+            let retryBookmark = grantDict(path: path)
+            if retryBookmark.ok, isWritableTarget(path, grant: retryBookmark) { return retryBookmark }
+        }
+
+        let libraryDir = (parentDir as NSString).deletingLastPathComponent
+        if libraryDir != parentDir {
+            let libraryGrant = grantDict(path: libraryDir)
+            FlowTrace.log("hotd0g bookmark library ok=\(libraryGrant.ok) w=\(libraryGrant.writable)")
+            if libraryGrant.ok {
+                let retryBookmark = grantDict(path: path)
+                if retryBookmark.ok, isWritableTarget(path, grant: retryBookmark) { return retryBookmark }
+            }
+        }
 
         let fidTarget = fidGrant(path: path)
         FlowTrace.log("hotd0g fid target ok=\(fidTarget.ok) w=\(fidTarget.writable) \(fidTarget.detail.prefix(80))")
@@ -259,25 +281,52 @@ enum Hotd0gBridge {
             if fileFid.ok, isWritableTarget(path, grant: fileFid) { return fileFid }
         }
 
-        if usesPhotosTraversal(path) {
-            let photos = photosGrant(path: path)
-            FlowTrace.log("hotd0g photos ok=\(photos.ok) \(photos.detail.prefix(80))")
-            if photos.ok, isWritableTarget(path, grant: photos) { return photos }
-        }
-
-        let bookmark = grantDict(path: path)
-        FlowTrace.log("hotd0g bookmark target ok=\(bookmark.ok) w=\(bookmark.writable)")
-        if bookmark.ok, isWritableTarget(path, grant: bookmark) { return bookmark }
-
-        let parentGrant = grantDict(path: parentDir)
-        if parentGrant.ok {
-            let retryBookmark = grantDict(path: path)
-            if retryBookmark.ok, isWritableTarget(path, grant: retryBookmark) { return retryBookmark }
-        }
-
-        if fidTarget.ok { return fidTarget }
         if bookmark.ok { return bookmark }
+        if fidTarget.ok { return fidTarget }
         return fidParent.ok ? fidParent : (fidTarget.detail.count >= bookmark.detail.count ? fidTarget : bookmark)
+    }
+
+    struct WritablePathResolve {
+        let ok: Bool
+        let writePath: String
+        let grant: GrantResult
+    }
+
+    @MainActor
+    static func resolveWritablePathAsync(path: String, parentDir: String) async -> WritablePathResolve {
+        let normPath = normalizedGrantPath(path)
+        let normParent = normalizedGrantPath(parentDir)
+        let fm = FileManager.default
+
+        var reach = await reachForWriteAsync(path: normPath, parentDir: normParent)
+        if !reach.ok {
+            try? await Task.sleep(nanoseconds: 400_000_000)
+            reach = await reachForWriteAsync(path: normPath, parentDir: normParent)
+        }
+        var writePath = reach.resolved.isEmpty ? normPath : reach.resolved
+        if reach.ok, isWritableTarget(normPath, grant: reach) {
+            return WritablePathResolve(ok: true, writePath: writePath, grant: reach)
+        }
+
+        let grandParent = (normParent as NSString).deletingLastPathComponent
+        let dirReach = await reachForWriteAsync(path: normParent, parentDir: grandParent)
+        let resolvedDir = dirReach.resolved.isEmpty ? normParent : dirReach.resolved
+        if dirReach.ok, isWritableTarget(normParent, grant: dirReach) {
+            writePath = (resolvedDir as NSString).appendingPathComponent((normPath as NSString).lastPathComponent)
+            return WritablePathResolve(ok: true, writePath: writePath, grant: dirReach)
+        }
+
+        let greatGrandParent = (grandParent as NSString).deletingLastPathComponent
+        let gpReach = await reachForWriteAsync(path: grandParent, parentDir: greatGrandParent)
+        let resolvedGP = gpReach.resolved.isEmpty ? grandParent : gpReach.resolved
+        if gpReach.ok, isWritableTarget(grandParent, grant: gpReach) {
+            let targetDir = (resolvedGP as NSString).appendingPathComponent((normParent as NSString).lastPathComponent)
+            try? fm.createDirectory(atPath: targetDir, withIntermediateDirectories: true)
+            writePath = (targetDir as NSString).appendingPathComponent((normPath as NSString).lastPathComponent)
+            return WritablePathResolve(ok: true, writePath: writePath, grant: gpReach)
+        }
+
+        return WritablePathResolve(ok: false, writePath: writePath, grant: reach)
     }
 
     /// Prefer bookmark + Photos traversal before fid= inode scans (avoids siriactionsd extension exhaustion on iOS 27.3).

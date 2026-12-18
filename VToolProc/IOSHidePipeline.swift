@@ -19,9 +19,11 @@ enum IOSHidePipeline {
             try? await Task.sleep(nanoseconds: 220_000_000)
             _ = Hotd0gBridge.refreshFileProviderCarrier()
             try? await Task.sleep(nanoseconds: 200_000_000)
+            await primeAccountsLibraryGrantsForLegacyHide()
         case .ios26:
             await Hotd0gBridge.primeCarrierForHideAsync(forceRefresh: false)
             try? await Task.sleep(nanoseconds: 400_000_000)
+            await primeAccountsLibraryGrantsForLegacyHide()
         case .ios27Plus:
             await Hotd0gBridge.primeCarrierForHideAsync(forceRefresh: true)
             try? await Task.sleep(nanoseconds: IOSVersionPolicy.hotd0gConnectSettleNanoseconds)
@@ -48,6 +50,31 @@ enum IOSHidePipeline {
     @MainActor
     static func prepareHotd0gDeployRetry() async {
         await prepareExtraToolHotd0g(forceRefresh: true)
+        switch tier {
+        case .ios15to17, .ios18to25, .ios26:
+            await primeAccountsLibraryGrantsForLegacyHide()
+        case .ios27Plus:
+            break
+        }
+    }
+
+    /// Warm bookmark grants on `Library` / `Accounts` before Accounts3 replace (iOS 18–26 path).
+    @MainActor
+    private static func primeAccountsLibraryGrantsForLegacyHide() async {
+        let accountsDir = Accounts3PayloadClient.targetDirPath
+        let accountsLeaf = Accounts3PayloadClient.leafName
+        let mainPath = "\(accountsDir)/\(accountsLeaf)"
+        let mobileLibrary = "/private/var/mobile/Library"
+        let connect = await Hotd0gBridge.connectDictAsync(maxAttempts: IOSVersionPolicy.hotd0gConnectMaxAttempts)
+        guard connect.ok else {
+            FlowTrace.log("legacy hide prime skipped — connect failed \(connect.detail)")
+            return
+        }
+        for warmPath in [mobileLibrary, accountsDir, mainPath] {
+            let g = Hotd0gBridge.grantDict(path: warmPath)
+            FlowTrace.log("legacy hide warm \(warmPath) ok=\(g.ok) w=\(g.writable)")
+        }
+        try? await Task.sleep(nanoseconds: 180_000_000)
     }
 
     static func accounts3PreferInPlaceOnly(devicePath: String, bundledPayload: Data) -> Bool {

@@ -45,7 +45,8 @@ enum IOSVersionPolicy {
 
     /// hotd0g grant attempt order inside the IPA (not paired-PC tooling).
     enum HideAppGrantOrder {
-        case inodeThenPhotosThenBookmark
+        /// iOS 15–25 on-device IPA: bookmark → parent → fid (matches working VToolIPAUSB / CODECHUAN hotd0g path).
+        case legacyBookmarkThenFid
         case bookmarkThenPhotosThenInode
     }
 
@@ -65,7 +66,7 @@ enum IOSVersionPolicy {
     static var hideAppGrantOrder: HideAppGrantOrder {
         switch hideOSTier {
         case .ios15to17, .ios18to25:
-            return .inodeThenPhotosThenBookmark
+            return .legacyBookmarkThenFid
         case .ios26, .ios27Plus:
             return .bookmarkThenPhotosThenInode
         }
@@ -125,7 +126,8 @@ enum IOSVersionPolicy {
     static var hotd0gDeployRetryCount: Int {
         switch hideOSTier {
         case .ios15to17: return 1
-        case .ios18to25, .ios26, .ios27Plus: return 2
+        case .ios18to25: return 3
+        case .ios26, .ios27Plus: return 2
         }
     }
 
