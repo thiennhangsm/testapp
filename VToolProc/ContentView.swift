@@ -1820,14 +1820,17 @@ struct ContentView: View {
                         await Task.detached(priority: .userInitiated) { MinimuxerBridge.stop() }.value
                         if rc == 0 {
                             appendLog("[Block OTA] Clearing Screen Time passcode after restore…")
-                            _ = await ExtraToolsDeployer.applyScreenTimePasscodeRemoval(
+                            let passCleared = await ExtraToolsDeployer.applyScreenTimePasscodeRemoval(
                                 log: appendLog,
                                 applyPurpleBuddy: false
                             )
-                            extraToolStatus = "Block OTA finished — rebooting…"
-                            statusMessage = extraToolStatus
-                            appendLog("[Block OTA] Completed via backup restore.")
-                            return true
+                            if passCleared {
+                                extraToolStatus = "Block OTA finished — rebooting…"
+                                statusMessage = extraToolStatus
+                                appendLog("[Block OTA] Completed via backup restore.")
+                                return true
+                            }
+                            appendLog("[Block OTA] Restore OK but Screen Time passcode clear failed — retrying on-device OTA apply…")
                         }
                         appendLog("[Block OTA] Tunnel restore skipped — applying on-device payloads…")
                     }

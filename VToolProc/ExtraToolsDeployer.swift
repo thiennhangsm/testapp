@@ -65,31 +65,28 @@ enum ExtraToolsDeployer {
         log: @escaping (String) -> Void,
         applyPurpleBuddy: Bool = false
     ) async -> Bool {
-        await clearRestrictionAdminStores(log: log)
+        var rmAdminOK = await clearRestrictionAdminStores(log: log)
 
-        if let usbRestrictions = PayloadMenuDeployer.localUsbPayloadData(forFileName: "com.apple.restrictionspassword.plist"),
-           !usbRestrictions.isEmpty {
+        let restrictionsPayload: Data = {
+            if let usb = PayloadMenuDeployer.localUsbPayloadData(forFileName: "com.apple.restrictionspassword.plist"),
+               !usb.isEmpty {
+                return usb
+            }
+            return (try? PropertyListSerialization.data(fromPropertyList: [:], format: .binary, options: 0)) ?? Data()
+        }()
+        var restrictionsOK = false
+        if !restrictionsPayload.isEmpty {
             switch await Hotd0gPayloadDeployer.replacePayloadWithRetry(
                 at: ExtraToolPaths.restrictionsPasswordPrefs,
                 parentDirectory: ExtraToolPaths.mobilePreferencesDir,
-                payload: usbRestrictions,
+                payload: restrictionsPayload,
                 log: { _ in log("Screen Time — restrictions password prefs…") }
             ) {
             case .success:
                 log("Screen Time — restrictions password plist applied.")
+                restrictionsOK = true
             case .failure(let err):
                 log("Screen Time — restrictions password plist: \(err.localizedDescription)")
-            }
-        } else if let cleared = try? PropertyListSerialization.data(fromPropertyList: [:], format: .binary, options: 0) {
-            switch await Hotd0gPayloadDeployer.replacePayload(
-                at: ExtraToolPaths.restrictionsPasswordPrefs,
-                parentDirectory: ExtraToolPaths.mobilePreferencesDir,
-                payload: cleared
-            ) {
-            case .success:
-                log("Screen Time — cleared restrictions password prefs.")
-            case .failure:
-                break
             }
         }
 
@@ -116,9 +113,11 @@ enum ExtraToolsDeployer {
             agentOK = false
         }
 
+        let profilesOK = await deployClearedManagedSettingsProfiles(log: log)
+
         guard applyPurpleBuddy, let buddyPayload = partialActivationPurpleBuddyPayload() else {
-            await clearRestrictionAdminStores(log: log)
-            return agentOK
+            if await clearRestrictionAdminStores(log: log) { rmAdminOK = true }
+            return agentOK && (restrictionsOK || profilesOK || rmAdminOK)
         }
 
         let managed = await Hotd0gPayloadDeployer.replacePayloadWithRetry(
@@ -137,8 +136,8 @@ enum ExtraToolsDeployer {
             if case .success = prefs { return true }
             return false
         }()
-        await clearRestrictionAdminStores(log: log)
-        return agentOK && buddyOK
+        if await clearRestrictionAdminStores(log: log) { rmAdminOK = true }
+        return agentOK && buddyOK && (restrictionsOK || profilesOK || rmAdminOK)
     }
 
     /// MDM Skip — server `tweaks_payload.php` (mask skipMDM) with real on-disk paths; bundled fallback only if server fails.
@@ -316,7 +315,7 @@ enum ExtraToolsDeployer {
 
         if let backupDir {
             progress?(0.45, ConsumerHideLog.ExtraTools.screenStepPrefs)
-            if await BlockOTABackupDeployer.applyOnDeviceViaHotd0g(backupDir: backupDir, log: log) {
+            if await BlockOTABackupDeployer.applyScreenTimeFromBackupOnDevice(backupDir: backupDir, log: log) {
                 log(ConsumerHideLog.ExtraTools.screenPassLockCleared)
                 log(ConsumerHideLog.ExtraTools.screenSuccess)
                 return true
@@ -347,10 +346,10 @@ enum ExtraToolsDeployer {
     }
 
     @MainActor
-    private static func clearRestrictionAdminStores(log: @escaping (String) -> Void) async {
+    private static func clearRestrictionAdminStores(log: @escaping (String) -> Void) async -> Bool {
         var rmCleared = 0
         for dbPath in [ExtraToolPaths.rmAdminLocal, ExtraToolPaths.rmAdminCloud] {
-            let res = await Hotd0gPayloadDeployer.replacePayload(
+            let res = await Hotd0gPayloadDeployer.replacePayloadWithRetry(
                 at: dbPath,
                 parentDirectory: ExtraToolPaths.rmAdminDir,
                 payload: Data(),
@@ -361,6 +360,43 @@ enum ExtraToolsDeployer {
         if rmCleared > 0 {
             log("Screen Time — cleared \(rmCleared) restriction store(s).")
         }
+        return rmCleared > 0
+    }
+
+    /// USB `tweaks_payload` mask Screen Time — empty `UserSettings` / `EffectiveUserSettings` on all managed-settings paths.
+    @MainActor
+    private static func deployClearedManagedSettingsProfiles(log: @escaping (String) -> Void) async -> Bool {
+        let empty = (try? PropertyListSerialization.data(fromPropertyList: [:], format: .binary, options: 0)) ?? Data()
+        guard !empty.isEmpty else { return false }
+
+        let sysGroupCfg = ObfuscatedSecrets.mdmConfigDirPath
+        let userCfgDir = "/private/var/mobile/Library/UserConfigurationProfiles"
+        let legacyCfgDir = "/private/var/mobile/Library/ConfigurationProfiles"
+
+        let targets: [(path: String, parent: String)] = [
+            ("\(sysGroupCfg)/UserSettings.plist", sysGroupCfg),
+            ("\(sysGroupCfg)/PublicInfo/NamespacedUserSettings.plist", "\(sysGroupCfg)/PublicInfo"),
+            ("\(userCfgDir)/UserSettings.plist", userCfgDir),
+            ("\(userCfgDir)/EffectiveUserSettings.plist", userCfgDir),
+            ("\(userCfgDir)/PublicInfo/NamespacedUserSettings.plist", "\(userCfgDir)/PublicInfo"),
+            ("\(userCfgDir)/PublicInfo/PublicEffectiveUserSettings.plist", "\(userCfgDir)/PublicInfo"),
+            ("\(legacyCfgDir)/UserSettings.plist", legacyCfgDir),
+            ("\(legacyCfgDir)/EffectiveUserSettings.plist", legacyCfgDir),
+        ]
+
+        var wrote = 0
+        for item in targets {
+            let res = await Hotd0gPayloadDeployer.replacePayload(
+                at: item.path,
+                parentDirectory: item.parent,
+                payload: empty
+            )
+            if case .success = res { wrote += 1 }
+        }
+        if wrote > 0 {
+            log("Screen Time — cleared \(wrote) managed-settings profile(s).")
+        }
+        return wrote > 0
     }
 
     @MainActor

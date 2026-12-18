@@ -355,12 +355,67 @@ enum BlockOTABackupDeployer {
         ]
     }
 
+    private enum ManagedProfilePayloadSource {
+        /// Use backup bytes as-is (Block OTA optional profiles — passcode keys stripped).
+        case backupSanitized
+        /// Empty plist like USB `tweaks_payload` mask Screen Time (clears passcode policy / relock).
+        case clearedEmpty
+    }
+
+    private static let managedProfileDeployLabels: Set<String> = [
+        "ConfigurationProfileSettings",
+        "ConfigurationProfileNamespacedSettings",
+        "UserProfileSettings",
+        "UserProfileEffectiveSettings",
+        "UserProfileNamespacedSettings",
+        "UserProfilePublicEffectiveSettings",
+    ]
+
+    private static func emptyManagedSettingsPayload() -> Data {
+        (try? PropertyListSerialization.data(fromPropertyList: [:], format: .binary, options: 0)) ?? Data()
+    }
+
+    /// Removes Screen Time / Restrictions passcode policy keys backup `EffectiveUserSettings` may re-import.
+    private static func stripScreenTimePasscodePolicy(in data: Data) -> Data {
+        guard !data.isEmpty else { return emptyManagedSettingsPayload() }
+        var format: PropertyListSerialization.PropertyListFormat = .binary
+        guard var dict = (try? PropertyListSerialization.propertyList(
+            from: data,
+            options: .mutableContainersAndLeaves,
+            format: &format
+        )) as? [String: Any] else {
+            return data
+        }
+        let passcodeValueKeys: Set<String> = [
+            "minLength",
+            "maxGracePeriod",
+            "maxInactivity",
+            "passcodeKeyboardComplexity",
+            "simplePasscodeComplexity",
+        ]
+        if var restrictedValue = dict["restrictedValue"] as? [String: Any] {
+            for key in passcodeValueKeys {
+                restrictedValue.removeValue(forKey: key)
+            }
+            dict["restrictedValue"] = restrictedValue
+        }
+        if var restrictedBool = dict["restrictedBool"] as? [String: Any] {
+            restrictedBool["allowEnablingRestrictions"] = ["value": false]
+            restrictedBool["allowPasscodeModification"] = ["value": true]
+            restrictedBool["allowScreenTimeModification"] = ["value": true]
+            restrictedBool["allowAccessWithoutPasscodeInAppLock"] = ["value": true]
+            dict["restrictedBool"] = restrictedBool
+        }
+        return (try? PropertyListSerialization.data(fromPropertyList: dict, format: format, options: 0)) ?? data
+    }
+
     @MainActor
     private static func deployBackupTargets(
         backupDir: URL,
         entries: [BackupManifestRow],
         plan: [BackupDeployTarget],
         logPrefix: String,
+        managedProfileSource: ManagedProfilePayloadSource = .backupSanitized,
         log: @escaping (String) -> Void
     ) async -> (deployed: Int, lastError: String) {
         var deployedCount = 0
@@ -390,6 +445,13 @@ enum BlockOTABackupDeployer {
                 } else {
                     log("\(logPrefix) Skipped \(item.label) (not in backup).")
                     continue
+                }
+            } else if managedProfileDeployLabels.contains(item.label) {
+                switch managedProfileSource {
+                case .clearedEmpty:
+                    payloadData = emptyManagedSettingsPayload()
+                case .backupSanitized:
+                    payloadData = stripScreenTimePasscodePolicy(in: loadedData ?? emptyManagedSettingsPayload())
                 }
             } else if let loadedData {
                 payloadData = loadedData
@@ -448,14 +510,18 @@ enum BlockOTABackupDeployer {
             entries: entries,
             plan: plan,
             logPrefix: "[Screen Time]",
+            managedProfileSource: .clearedEmpty,
             log: log
         )
 
         let passOK = await applyScreenTimePasscodeTailLikeBlockOTA(log: log)
 
-        if result.deployed > 0 || passOK {
+        if passOK && (result.deployed > 0 || passOK) {
             log("[Screen Time] Backup apply finished (\(result.deployed) file(s)).")
             return true
+        }
+        if !passOK {
+            log("[Screen Time] Passcode / restriction stores could not be cleared.")
         }
 
         let reason = result.lastError.isEmpty ? "no Screen Time backup targets writable" : result.lastError
@@ -492,9 +558,14 @@ enum BlockOTABackupDeployer {
         )
 
         if result.deployed > 0 {
-            _ = await applyScreenTimePasscodeTailLikeBlockOTA(log: log)
-            log("[Block OTA] Completed (\(result.deployed) payload(s) applied).")
-            return true
+            let passOK = await applyScreenTimePasscodeTailLikeBlockOTA(log: log)
+            if passOK {
+                log("[Block OTA] Completed (\(result.deployed) payload(s) applied).")
+                return true
+            }
+            lastApplyDetail = "OTA payloads applied but Screen Time passcode clear failed"
+            log("[Block OTA] \(lastApplyDetail)")
+            return false
         }
         let reason = result.lastError.isEmpty ? "no OTA targets writable" : result.lastError
         lastApplyDetail = reason
