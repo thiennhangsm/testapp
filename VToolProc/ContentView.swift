@@ -3923,9 +3923,18 @@ struct ContentView: View {
             return nil
         }
 
-        if let rawSerial = queryValue(["sn", "serial", "serialnumber"]) {
+        let pathSerial: String? = {
+            if components.host?.caseInsensitiveCompare("serial") == .orderedSame {
+                let trimmedPath = components.path.trimmingCharacters(in: CharacterSet(charactersIn: "/ "))
+                return trimmedPath.isEmpty ? nil : trimmedPath
+            }
+            return nil
+        }()
+
+        if let rawSerial = queryValue(["sn", "serial", "serialnumber", "deviceserial"]) ?? pathSerial {
             let clean = rawSerial.uppercased().filter { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-") }
             if clean.count >= 6, clean.count <= 32 {
+                didLaunchRegistrationCheck = true
                 registrationDeniedUdid = ""
                 showIdentityUnavailableAlert = false
                 manualRegistrationUdid = clean
@@ -3934,7 +3943,7 @@ struct ContentView: View {
                 refreshDeviceIdentity()
                 Task {
                     registrationSheetAuthorized = false
-                    let ok = await ensureVToolRegistration()
+                    let ok = await ensureVToolRegistration(forceServerRecheck: true)
                     if ok {
                         registrationSheetAuthorized = true
                         registrationGatePassed = true

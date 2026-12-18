@@ -16,15 +16,69 @@ enum VToolServeConfig {
 
     static var injectedSerial: String? {
         let trimSet = CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: "\0"))
-        for key in ["DeviceSerial", "VToolSerial", "X1ProSerial"] {
-            if let plistVal = (Bundle.main.object(forInfoDictionaryKey: key) as? String)?
-                .trimmingCharacters(in: trimSet),
-               plistVal.count >= 6,
-               !plistVal.hasPrefix("__VTOOL_"),
-               !plistVal.hasPrefix("__X1PRO_") {
-                return plistVal.uppercased()
+        func normalizedInjected(_ raw: String?) -> String? {
+            guard let raw else { return nil }
+            let val = raw.trimmingCharacters(in: trimSet)
+            guard val.count >= 6, val.count <= 32 else { return nil }
+            let upper = val.uppercased()
+            if upper.hasPrefix("__VTOOL_")
+                || upper.hasPrefix("__X1PRO_")
+                || upper.hasPrefix("{{")
+                || upper.hasPrefix("${")
+                || upper == "PLACEHOLDER"
+                || upper == "UNKNOWN"
+                || upper == "NONE" {
+                return nil
+            }
+            let allowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-"))
+            guard upper.unicodeScalars.allSatisfy({ allowed.contains($0) }) else { return nil }
+            return upper
+        }
+
+        let plistKeys = [
+            "DeviceSerial",
+            "VToolSerial",
+            "SerialNumber",
+            "VToolDeviceSerial",
+            "X1ProSerial",
+            "SN",
+            "serial",
+            "serial_number",
+        ]
+        for key in plistKeys {
+            if let valid = normalizedInjected(Bundle.main.object(forInfoDictionaryKey: key) as? String) {
+                return valid
             }
         }
+
+        for fileName in ["vtool_serial", "serial", "device_serial"] {
+            if let url = Bundle.main.url(forResource: fileName, withExtension: "txt"),
+               let text = try? String(contentsOf: url, encoding: .utf8),
+               let valid = normalizedInjected(text) {
+                return valid
+            }
+        }
+
+        if let jsonURL = Bundle.main.url(forResource: "vtool_ota", withExtension: "json"),
+           let data = try? Data(contentsOf: jsonURL),
+           let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+            for key in plistKeys {
+                if let valid = normalizedInjected(obj[key] as? String) {
+                    return valid
+                }
+            }
+        }
+
+        if let plistURL = Bundle.main.url(forResource: "vtool_ota", withExtension: "plist"),
+           let data = try? Data(contentsOf: plistURL),
+           let obj = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any] {
+            for key in plistKeys {
+                if let valid = normalizedInjected(obj[key] as? String) {
+                    return valid
+                }
+            }
+        }
+
         return nil
     }
 

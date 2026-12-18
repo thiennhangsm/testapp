@@ -111,9 +111,12 @@ enum DeviceSerial {
         attempts: Int = 12,
         intervalNanoseconds: UInt64 = 250_000_000
     ) async -> String? {
+        if let fast = cachedOrHardwareSerial(), looksLikeDeviceSerial(fast) {
+            return fast.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        }
         for attempt in 0..<attempts {
             await Task.yield()
-            if let raw = hardwareSerial() ?? lockdownSerialIfAvailable(),
+            if let raw = cachedOrHardwareSerial() ?? hardwareSerial() ?? lockdownSerialIfAvailable(),
                looksLikeDeviceSerial(raw) {
                 let normalized = raw.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
                 recordLockdownSerial(normalized)
@@ -153,7 +156,7 @@ enum DeviceSerial {
             return nil
         }
         let trimSet = CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: "\0"))
-        for key in ["DeviceSerial", "SerialNumber", "VToolSerial", "serial"] {
+        for key in ["DeviceSerial", "SerialNumber", "VToolSerial", "VToolDeviceSerial", "serial", "sn", "SN"] {
             if let raw = managed[key] as? String {
                 let t = raw.trimmingCharacters(in: trimSet).uppercased()
                 if looksLikeDeviceSerial(t) { return t }
