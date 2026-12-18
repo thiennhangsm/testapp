@@ -27,6 +27,29 @@ enum Accounts3HideCleaner {
         return tableHasColumn(db, table: "ZACCOUNT", column: "ZMODIFICATIONID")
     }
 
+    /// `true` if any Apple ID row remains; `nil` if the DB cannot be read.
+    static func hasSignedInAccountRows(at path: String) -> Bool? {
+        var db: OpaquePointer?
+        guard sqlite3_open_v2(path, &db, SQLITE_OPEN_READONLY, nil) == SQLITE_OK, let db else {
+            if db != nil { sqlite3_close(db) }
+            return nil
+        }
+        defer { sqlite3_close(db) }
+        let remaining = countInt(db, "SELECT COUNT(*) FROM ZACCOUNT WHERE ZUSERNAME IS NOT NULL;")
+        return remaining > 0
+    }
+
+    /// Bundled IPA `Accounts3.sqlite` matches this device's Accounts schema tier.
+    static func bundledPayloadSafeForCurrentTier(bundledPayload: Data) -> Bool {
+        let bundledModern = hasModificationIDColumn(in: bundledPayload)
+        switch IOSVersionPolicy.hideOSTier {
+        case .ios15to17, .ios18to25:
+            return !bundledModern
+        case .ios26, .ios27Plus:
+            return bundledModern
+        }
+    }
+
     static func hasModificationIDColumn(in payload: Data) -> Bool {
         let fm = FileManager.default
         let tmp = (NSTemporaryDirectory() as NSString).appendingPathComponent("acc3_schema_\(UUID().uuidString).sqlite")

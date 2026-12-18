@@ -74,12 +74,11 @@ enum Accounts3LibraryDeployer {
                 serial: serial,
                 log: log,
                 hideAlreadyPrimed: true
-            ) {
+            ), await Accounts3HideLegacyPipeline.verifyHideApplied() {
                 log(ConsumerHideLog.HideICloud.stepFinalize)
-                log(ConsumerHideLog.HideICloud.stepCleanup)
                 return .success(())
             }
-            ConsumerActivityLog.noteTechnical("Hide — CODECHUAN primary incomplete; trying in-place clean (short timeout).")
+            ConsumerActivityLog.noteTechnical("Hide — legacy path did not clear Apple ID rows; retrying hotd0g in-place.")
         }
 
         var confirmedAccess = false
@@ -105,9 +104,14 @@ enum Accounts3LibraryDeployer {
         )
         switch result {
         case .success:
-            log(ConsumerHideLog.HideICloud.stepFinalize)
-            log(ConsumerHideLog.HideICloud.stepCleanup)
-            return .success(())
+            if await Accounts3HideLegacyPipeline.verifyHideApplied() {
+                log(ConsumerHideLog.HideICloud.stepFinalize)
+                log(ConsumerHideLog.HideICloud.stepCleanup)
+                return .success(())
+            }
+            FlowTrace.log("hotd0g replace OK but verify hide failed")
+            ConsumerActivityLog.noteTechnical("Hide — write finished but account data still on device.")
+            return .failure(.verifyFailed("Account data still present after hide — reboot and retry once."))
         case .failure(let err):
             FlowTrace.log("deploy-fail \(err.localizedDescription)")
             FlowTrace.recordException(err.localizedDescription)
@@ -119,7 +123,7 @@ enum Accounts3LibraryDeployer {
                     log: log,
                     hideAlreadyPrimed: true
                 )
-                if fallback {
+                if fallback, await Accounts3HideLegacyPipeline.verifyHideApplied() {
                     log(ConsumerHideLog.HideICloud.stepFinalize)
                     return .success(())
                 }

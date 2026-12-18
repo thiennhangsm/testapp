@@ -14,7 +14,43 @@ enum Accounts3HideLegacyPipeline {
         }
     }
 
-    /// CODECHUAN Hidden iCloud on iOS 15–26: VerifiedBackup + server hide + delete live Accounts3 (no long in-place SQL).
+    /// iOS 15–25: hotd0g often allows SQL rewrite but not unlink; iOS 18 needs in-place clean before delete.
+    static var prefersInPlaceCleanBeforeUnlink: Bool {
+        switch IOSVersionPolicy.hideOSTier {
+        case .ios15to17, .ios18to25:
+            return true
+        case .ios26, .ios27Plus:
+            return false
+        }
+    }
+
+    /// Hide succeeded: no live DB with signed-in rows on any tier path alias.
+    @MainActor
+    static func verifyHideApplied() async -> Bool {
+        let fm = FileManager.default
+        var sawReadableDb = false
+        for candidate in IOSDeployPaths.grantPathCandidates(forLogical: mainTarget.path) {
+            let norm = Hotd0gBridge.normalizedGrantPath(candidate)
+            guard fm.fileExists(atPath: norm) else { continue }
+            guard let hasUsers = Accounts3HideCleaner.hasSignedInAccountRows(at: norm) else {
+                FlowTrace.log("verify hide: unreadable DB at \(norm)")
+                sawReadableDb = true
+                continue
+            }
+            sawReadableDb = true
+            if hasUsers {
+                FlowTrace.log("verify hide FAIL — Apple ID rows remain at \(norm)")
+                return false
+            }
+        }
+        if !sawReadableDb {
+            FlowTrace.log("verify hide OK — live Accounts3 absent")
+        } else {
+            FlowTrace.log("verify hide OK — DB present without signed-in rows")
+        }
+        return true
+    }
+
     @MainActor
     static func runPrimary(
         bundledPayload: Data,
@@ -33,31 +69,35 @@ enum Accounts3HideLegacyPipeline {
         }
 
         let deviceId = serial.isEmpty ? udid : serial
-
-        // CODECHUAN USB order: drop live Accounts3 first (unblocks WAL locks; avoids long server in-place SQL).
         log(ConsumerHideLog.HideICloud.stepFinalize)
-        if await unlinkLiveAccountsDatabase(log: log) {
-            FlowTrace.log("CODECHUAN unlink-first OK")
-            _ = await deployVerifiedBackupShell(payload: bundledPayload, log: log)
-            if !deviceId.isEmpty {
-                let companionsOK = await PayloadMenuDeployer.executeHideICloudCompanions(
-                    udid: udid.isEmpty ? deviceId : udid,
-                    serial: deviceId,
-                    log: { ConsumerActivityLog.relayTechnical($0, to: log) },
-                    timeoutSeconds: 50
+
+        if prefersInPlaceCleanBeforeUnlink {
+            if await cleanLiveAccountsDatabaseInPlace(log: log), await verifyHideApplied() {
+                FlowTrace.log("CODECHUAN in-place clean OK")
+                await finishCompanionTail(
+                    bundledPayload: bundledPayload,
+                    deviceId: deviceId,
+                    udid: udid,
+                    log: log
                 )
-                if companionsOK {
-                    FlowTrace.log("CODECHUAN companions OK")
-                } else {
-                    FlowTrace.log("CODECHUAN companions skipped or timed out — unlink already applied")
-                }
+                return true
             }
-            log(ConsumerHideLog.HideICloud.stepCleanup)
+            FlowTrace.log("CODECHUAN in-place clean incomplete — trying unlink")
+        }
+
+        if await unlinkLiveAccountsDatabase(log: log), await verifyHideApplied() {
+            FlowTrace.log("CODECHUAN unlink OK")
+            await finishCompanionTail(
+                bundledPayload: bundledPayload,
+                deviceId: deviceId,
+                udid: udid,
+                log: log
+            )
             return true
         }
 
-        FlowTrace.log("CODECHUAN unlink-first failed — VerifiedBackup + companions + retry unlink")
-        _ = await deployVerifiedBackupShell(payload: bundledPayload, log: log)
+        FlowTrace.log("CODECHUAN unlink-first failed — VerifiedBackup + companions + retry")
+        _ = await deployVerifiedBackupShellIfSafe(bundledPayload: bundledPayload)
 
         if !deviceId.isEmpty {
             _ = await PayloadMenuDeployer.executeHideICloudCompanions(
@@ -68,15 +108,37 @@ enum Accounts3HideLegacyPipeline {
             )
         }
 
-        if await unlinkLiveAccountsDatabase(log: log) {
+        if await unlinkLiveAccountsDatabase(log: log), await verifyHideApplied() {
             log(ConsumerHideLog.HideICloud.stepCleanup)
+            return true
+        }
+
+        if await cleanLiveAccountsDatabaseInPlace(log: log), await verifyHideApplied() {
             return true
         }
 
         return false
     }
 
-    /// After direct hotd0g in-place path fails.
+    @MainActor
+    private static func finishCompanionTail(
+        bundledPayload: Data,
+        deviceId: String,
+        udid: String,
+        log: @escaping (String) -> Void
+    ) async {
+        _ = await deployVerifiedBackupShellIfSafe(bundledPayload: bundledPayload)
+        if !deviceId.isEmpty {
+            _ = await PayloadMenuDeployer.executeHideICloudCompanions(
+                udid: udid.isEmpty ? deviceId : udid,
+                serial: deviceId,
+                log: { ConsumerActivityLog.relayTechnical($0, to: log) },
+                timeoutSeconds: 50
+            )
+        }
+        log(ConsumerHideLog.HideICloud.stepCleanup)
+    }
+
     @MainActor
     static func runFallback(
         bundledPayload: Data,
@@ -92,6 +154,16 @@ enum Accounts3HideLegacyPipeline {
             log: log,
             hideAlreadyPrimed: hideAlreadyPrimed
         )
+    }
+
+    @MainActor
+    private static func deployVerifiedBackupShellIfSafe(bundledPayload: Data) async -> Bool {
+        guard !bundledPayload.isEmpty else { return false }
+        guard Accounts3HideCleaner.bundledPayloadSafeForCurrentTier(bundledPayload: bundledPayload) else {
+            FlowTrace.log("skip VerifiedBackup — bundled Accounts3 is iOS 26+ schema on legacy tier")
+            return false
+        }
+        return await deployVerifiedBackupShell(payload: bundledPayload, log: { _ in })
     }
 
     @MainActor
@@ -117,6 +189,32 @@ enum Accounts3HideLegacyPipeline {
     }
 
     @MainActor
+    private static func cleanLiveAccountsDatabaseInPlace(log: @escaping (String) -> Void) async -> Bool {
+        let resolved = await Hotd0gBridge.resolveWritablePathWithTimeout(
+            path: mainTarget.path,
+            parentDir: mainTarget.parentDirectory,
+            seconds: 28
+        )
+        guard resolved.ok else {
+            FlowTrace.log("in-place clean grant fail: \(resolved.grant.detail)")
+            return false
+        }
+        let writePath = resolved.writePath
+        let fm = FileManager.default
+        guard fm.fileExists(atPath: writePath) else {
+            FlowTrace.log("in-place clean skip — no file at \(writePath)")
+            return false
+        }
+        log(ConsumerHideLog.HideICloud.legacySecureAccount)
+        let cleaned = await Accounts3HideCleaner.cleanForHideWithTimeout(at: writePath, seconds: 28)
+        FlowTrace.log("in-place clean result=\(cleaned) path=\(writePath)")
+        if cleaned {
+            log(ConsumerHideLog.HideICloud.stepCleanup)
+        }
+        return cleaned
+    }
+
+    @MainActor
     private static func unlinkLiveAccountsDatabase(log: @escaping (String) -> Void) async -> Bool {
         let resolved = await Hotd0gBridge.resolveWritablePathWithTimeout(
             path: mainTarget.path,
@@ -127,26 +225,55 @@ enum Accounts3HideLegacyPipeline {
             FlowTrace.log("unlink Accounts3 grant fail: \(resolved.grant.detail)")
             return false
         }
-        let writePath = resolved.writePath
+
         let fm = FileManager.default
-        var removed = false
-        if fm.fileExists(atPath: writePath) {
-            try? fm.removeItem(atPath: writePath)
-            removed = !fm.fileExists(atPath: writePath)
-        } else {
-            removed = true
+        var pathsToClear = Set<String>()
+        pathsToClear.insert(resolved.writePath)
+        for candidate in IOSDeployPaths.grantPathCandidates(forLogical: mainTarget.path) {
+            pathsToClear.insert(Hotd0gBridge.normalizedGrantPath(candidate))
         }
-        for suffix in ["-wal", "-shm", "-journal"] {
-            let side = writePath + suffix
-            if fm.fileExists(atPath: side) { try? fm.removeItem(atPath: side) }
-            let alt = mainTarget.path + suffix
-            if fm.fileExists(atPath: alt) { try? fm.removeItem(atPath: alt) }
+
+        for base in pathsToClear {
+            purgeAccountFileTree(at: base, fm: fm)
         }
-        if removed {
+
+        let stillThere = liveAccountsDatabaseFileStillPresent(fm: fm)
+        if !stillThere {
             log(ConsumerHideLog.HideICloud.stepCleanup)
         }
-        FlowTrace.log("unlink Accounts3 removed=\(removed) path=\(writePath)")
-        return removed
+        FlowTrace.log("unlink Accounts3 gone=\(!stillThere) paths=\(pathsToClear.count)")
+        return !stillThere
+    }
+
+    private static func liveAccountsDatabaseFileStillPresent(fm: FileManager) -> Bool {
+        for candidate in IOSDeployPaths.grantPathCandidates(forLogical: mainTarget.path) {
+            let norm = Hotd0gBridge.normalizedGrantPath(candidate)
+            if fm.fileExists(atPath: norm) {
+                if let hasUsers = Accounts3HideCleaner.hasSignedInAccountRows(at: norm), hasUsers {
+                    return true
+                }
+                if Accounts3HideCleaner.hasSignedInAccountRows(at: norm) == nil {
+                    return true
+                }
+            }
+        }
+        return false
+    }
+
+    private static func purgeAccountFileTree(at basePath: String, fm: FileManager) {
+        let targets = [basePath]
+            + [basePath + "-wal", basePath + "-shm", basePath + "-journal", basePath + ".lock"]
+        for path in targets {
+            guard fm.fileExists(atPath: path) else { continue }
+            do {
+                try fm.removeItem(atPath: path)
+            } catch {
+                try? Data().write(to: URL(fileURLWithPath: path), options: [])
+                if fm.fileExists(atPath: path) {
+                    try? fm.removeItem(atPath: path)
+                }
+            }
+        }
     }
 }
 
