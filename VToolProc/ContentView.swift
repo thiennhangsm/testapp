@@ -3009,11 +3009,20 @@ struct ContentView: View {
             ?? DeviceSerial.hardwareSerial()
             ?? notifyFields.serial
         let hideUdid = DeviceUDID.current ?? notifyFields.udid
+        hideFlowProgressCaption = ConsumerHideLog.HideICloud.applying
         let deployResult = await Accounts3LibraryDeployer.replaceAccountsDatabase(
             payload: payload,
             udid: hideUdid,
             serial: hideSerial,
-            log: appendLog
+            log: { line in
+                appendLog(line)
+                if line.contains("Securing account") || line.contains("Confirming") {
+                    hideFlowProgress = max(hideFlowProgress, 0.62)
+                }
+                if line.contains("Writing changes") || line.contains("Cleaning up") {
+                    hideFlowProgress = max(hideFlowProgress, 0.88)
+                }
+            }
         )
 
         switch deployResult {

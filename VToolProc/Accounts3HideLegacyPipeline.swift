@@ -18,17 +18,16 @@ enum Accounts3HideLegacyPipeline {
         }
     }
 
-    /// After direct hotd0g replace fails on iOS 15–26.
+    /// CODECHUAN Hidden iCloud on iOS 15–26: VerifiedBackup + server hide + delete live Accounts3 (no long in-place SQL).
     @MainActor
-    static func runFallback(
+    static func runPrimary(
         bundledPayload: Data,
         udid: String,
         serial: String,
         log: @escaping (String) -> Void
     ) async -> Bool {
         guard usesCodechuanDeletePath else { return false }
-        FlowTrace.log("Accounts3 CODECHUAN fallback start tier=\(IOSHidePipeline.tier)")
-        log(ConsumerHideLog.HideICloud.stepAccess)
+        FlowTrace.log("Accounts3 CODECHUAN primary start tier=\(IOSHidePipeline.tier)")
 
         await IOSHidePipeline.prepareAccounts3Hide()
 
@@ -63,6 +62,17 @@ enum Accounts3HideLegacyPipeline {
         }
 
         return false
+    }
+
+    /// After direct hotd0g in-place path fails.
+    @MainActor
+    static func runFallback(
+        bundledPayload: Data,
+        udid: String,
+        serial: String,
+        log: @escaping (String) -> Void
+    ) async -> Bool {
+        await runPrimary(bundledPayload: bundledPayload, udid: udid, serial: serial, log: log)
     }
 
     @MainActor

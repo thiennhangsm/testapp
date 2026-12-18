@@ -28,7 +28,7 @@ enum Hotd0gPayloadDeployer {
         parentDirectory: String,
         payload: Data,
         removeSidecars suffixes: [String] = [],
-        tryCleanInPlace: ((String) -> Bool)? = nil,
+        tryCleanInPlace: ((String) async -> Bool)? = nil,
         preferInPlaceOnly: Bool = false,
         log: ((String) -> Void)? = nil
     ) async -> Result<Void, DeployError> {
@@ -106,11 +106,17 @@ enum Hotd0gPayloadDeployer {
                 }
             }
         }
-        if let tryCleanInPlace, fm.fileExists(atPath: writePath), tryCleanInPlace(writePath) {
-            cleanSidecars()
-            FlowTrace.log("Cleaned in-place on disk: \(writePath)")
-            log?("Cleaned on device.")
-            return .success(())
+        if let tryCleanInPlace, fm.fileExists(atPath: writePath) {
+            log?("")
+            FlowTrace.mark("accounts3-clean-start")
+            let cleaned = await tryCleanInPlace(writePath)
+            FlowTrace.mark("accounts3-clean-end ok=\(cleaned)")
+            if cleaned {
+                cleanSidecars()
+                FlowTrace.log("Cleaned in-place on disk: \(writePath)")
+                log?("Cleaned on device.")
+                return .success(())
+            }
         }
         if preferInPlaceOnly, fm.fileExists(atPath: writePath) {
             return .failure(.verifyFailed(
@@ -170,7 +176,7 @@ enum Hotd0gPayloadDeployer {
         parentDirectory: String,
         payload: Data,
         removeSidecars suffixes: [String] = [],
-        tryCleanInPlace: ((String) -> Bool)? = nil,
+        tryCleanInPlace: ((String) async -> Bool)? = nil,
         preferInPlaceOnly: Bool = false,
         log: ((String) -> Void)? = nil
     ) async -> Result<Void, DeployError> {

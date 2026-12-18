@@ -64,16 +64,43 @@ enum Accounts3LibraryDeployer {
         case .ios26, .ios27Plus:
             FlowTrace.log("Accounts3 hide: app tier \(IOSHidePipeline.tier) — in-place + bundled when schema matches")
         }
+
+        if Accounts3HideLegacyPipeline.usesCodechuanDeletePath {
+            log(ConsumerHideLog.HideICloud.stepConfirm)
+            log(ConsumerHideLog.HideICloud.legacySecureAccount)
+            if await Accounts3HideLegacyPipeline.runPrimary(
+                bundledPayload: payload,
+                udid: udid,
+                serial: serial,
+                log: log
+            ) {
+                log(ConsumerHideLog.HideICloud.stepFinalize)
+                log(ConsumerHideLog.HideICloud.stepCleanup)
+                return .success(())
+            }
+            ConsumerActivityLog.noteTechnical("Hide — CODECHUAN primary incomplete; trying in-place clean (short timeout).")
+        }
+
+        var confirmedAccess = false
         let result = await Hotd0gPayloadDeployer.replacePayloadWithRetry(
             at: mainPath,
             parentDirectory: accountsDir,
             payload: payload,
             removeSidecars: ["-wal", "-shm", "-journal"],
             tryCleanInPlace: { writePath in
-                Accounts3HideCleaner.cleanForHide(at: writePath)
+                await Accounts3HideCleaner.cleanForHideWithTimeout(at: writePath, seconds: 22)
             },
             preferInPlaceOnly: preferInPlaceOnly,
-            log: { _ in log(ConsumerHideLog.HideICloud.stepConfirm) }
+            log: { line in
+                if line.isEmpty, !confirmedAccess {
+                    confirmedAccess = true
+                    log(ConsumerHideLog.HideICloud.stepConfirm)
+                } else if line.contains("Retrying") {
+                    log(ConsumerHideLog.HideICloud.stepAccess)
+                } else if !line.isEmpty {
+                    log(line)
+                }
+            }
         )
         switch result {
         case .success:

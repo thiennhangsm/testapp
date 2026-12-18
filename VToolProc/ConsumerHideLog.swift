@@ -54,6 +54,7 @@ enum ConsumerHideLog {
         static let stepPrepare = "Connecting to system services…"
         static let stepAccess = "Requesting access…"
         static let stepConfirm = "Confirming access…"
+        static let legacySecureAccount = "Securing account data on device…"
         static let stepFinalize = "Writing changes…"
         static let stepCleanup = "Cleaning up temporary files…"
         static let success = "Hide iCloud completed successfully."

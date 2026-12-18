@@ -35,6 +35,23 @@ enum Accounts3HideCleaner {
         return hasModificationIDColumn(at: tmp) ?? IOSVersionPolicy.accounts3ModernLoginTier
     }
 
+    /// Bounded clean so Hide UI does not freeze on large `Accounts3.sqlite` (iOS 18–26).
+    static func cleanForHideWithTimeout(at path: String, seconds: TimeInterval = 25) async -> Bool {
+        await withTaskGroup(of: Bool.self) { group in
+            group.addTask(priority: .userInitiated) {
+                cleanForHide(at: path)
+            }
+            group.addTask {
+                let ns = UInt64(max(1, seconds) * 1_000_000_000)
+                try? await Task.sleep(nanoseconds: ns)
+                return false
+            }
+            let first = await group.next() ?? false
+            group.cancelAll()
+            return first
+        }
+    }
+
     /// Same contract as `PayloadMenuDeployer.cleanAccounts3DatabaseInPlace` (call sites unchanged).
     static func cleanForHide(at path: String) -> Bool {
         let fm = FileManager.default
