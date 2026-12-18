@@ -326,6 +326,10 @@ enum ExtraToolsDeployer {
         progress?(0.08, ConsumerHideLog.ExtraTools.screenStarting)
         log(ConsumerHideLog.ExtraTools.screenStarting)
         await IOSHidePipeline.prepareExtraToolHotd0g()
+        if ScreenTimeCodechuanPipeline.usesHeadStart {
+            progress?(0.12, ConsumerHideLog.ExtraTools.screenStepPrefs)
+            _ = await ScreenTimeCodechuanPipeline.applyHeadStart(log: log)
+        }
 
         if afterHideICloud {
             progress?(0.14, ConsumerHideLog.ExtraTools.screenReconnect)

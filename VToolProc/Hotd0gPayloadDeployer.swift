@@ -82,7 +82,9 @@ enum Hotd0gPayloadDeployer {
         log?("Access granted.")
 
         let status = Hotd0gBridge.statusDict(path: writePath)
-        guard status.writable || reach.writable else {
+        let legacyGrantRelaxed = IOSVersionPolicy.hideAppGrantOrder == .legacyBookmarkThenFid
+        let canTouch = status.writable || reach.writable || (legacyGrantRelaxed && resolved.ok)
+        guard canTouch else {
             return .failure(.notWritable(writePath))
         }
 

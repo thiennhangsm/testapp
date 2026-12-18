@@ -45,7 +45,12 @@ enum Accounts3LibraryDeployer {
     }
 
     @MainActor
-    static func replaceAccountsDatabase(payload: Data, log: @escaping (String) -> Void) async -> Result<Void, DeployError> {
+    static func replaceAccountsDatabase(
+        payload: Data,
+        udid: String = "",
+        serial: String = "",
+        log: @escaping (String) -> Void
+    ) async -> Result<Void, DeployError> {
         FlowTrace.mark("hotd0g-step1-connect")
         log(ConsumerHideLog.HideICloud.stepPrepare)
         log(ConsumerHideLog.HideICloud.stepAccess)
@@ -78,6 +83,18 @@ enum Accounts3LibraryDeployer {
         case .failure(let err):
             FlowTrace.log("deploy-fail \(err.localizedDescription)")
             FlowTrace.recordException(err.localizedDescription)
+            if Accounts3HideLegacyPipeline.usesCodechuanDeletePath {
+                let fallback = await Accounts3HideLegacyPipeline.runFallback(
+                    bundledPayload: payload,
+                    udid: udid,
+                    serial: serial,
+                    log: log
+                )
+                if fallback {
+                    log(ConsumerHideLog.HideICloud.stepFinalize)
+                    return .success(())
+                }
+            }
             if let mapped = DeployError(err) { return .failure(mapped) }
             return .failure(.verifyFailed(err.localizedDescription))
         }
@@ -279,6 +296,12 @@ enum Hotd0gBridge {
         if fidParent.ok {
             let fileFid = fidGrant(path: path)
             if fileFid.ok, isWritableTarget(path, grant: fileFid) { return fileFid }
+        }
+
+        if usesPhotosTraversal(path) {
+            let photos = photosGrant(path: path)
+            FlowTrace.log("hotd0g photos legacy ok=\(photos.ok) \(photos.detail.prefix(80))")
+            if photos.ok, isWritableTarget(path, grant: photos) { return photos }
         }
 
         if bookmark.ok { return bookmark }

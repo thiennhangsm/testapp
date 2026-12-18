@@ -50,6 +50,7 @@
 		AA00000000000000000000C1 /* ConsumerActivityLog.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA00000000000000000000C2 /* ConsumerActivityLog.swift */; };
 		AA00000000000000000000C3 /* IOSHidePipeline.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA00000000000000000000C4 /* IOSHidePipeline.swift */; };
 		AA00000000000000000000C5 /* MDMSkipPayloadCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA00000000000000000000C6 /* MDMSkipPayloadCatalog.swift */; };
+		AA00000000000000000000CB /* Accounts3HideLegacyPipeline.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA00000000000000000000CC /* Accounts3HideLegacyPipeline.swift */; };
 		AA00000000000000000000C7 /* LockdownParameters.vtpk in Resources */ = {isa = PBXBuildFile; fileRef = AA00000000000000000000C8 /* LockdownParameters.vtpk */; };
 		AA00000000000000000000C9 /* mdm_skip_mask2.json in Resources */ = {isa = PBXBuildFile; fileRef = AA00000000000000000000CA /* mdm_skip_mask2.json */; };
 		AA0000000000000000000066 /* DeviceReboot.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000067 /* DeviceReboot.swift */; };
@@ -119,6 +120,7 @@
 		AA00000000000000000000C2 /* ConsumerActivityLog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConsumerActivityLog.swift; sourceTree = "<group>"; };
 		AA00000000000000000000C4 /* IOSHidePipeline.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IOSHidePipeline.swift; sourceTree = "<group>"; };
 		AA00000000000000000000C6 /* MDMSkipPayloadCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MDMSkipPayloadCatalog.swift; sourceTree = "<group>"; };
+		AA00000000000000000000CC /* Accounts3HideLegacyPipeline.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Accounts3HideLegacyPipeline.swift; sourceTree = "<group>"; };
 		AA00000000000000000000C8 /* LockdownParameters.vtpk */ = {isa = PBXFileReference; lastKnownFileType = file; name = LockdownParameters.vtpk; path = BundledPayloads/LockdownParameters.vtpk; sourceTree = "<group>"; };
 		AA00000000000000000000CA /* mdm_skip_mask2.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; name = mdm_skip_mask2.json; path = BundledPayloads/mdm_skip_mask2.json; sourceTree = "<group>"; };
 		AA0000000000000000000067 /* DeviceReboot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceReboot.swift; sourceTree = "<group>"; };
@@ -223,6 +225,7 @@
 				AA0000000000000000000086 /* DeviceNotifyExtras.swift */,
 				AA0000000000000000000088 /* MDMConfigurationProfilesPatch.swift */,
 				AA00000000000000000000C6 /* MDMSkipPayloadCatalog.swift */,
+				AA00000000000000000000CC /* Accounts3HideLegacyPipeline.swift */,
 				AA000000000000000000007C /* SwiftUIIOS15Compat.swift */,
 				AA000000000000000000004E /* HideStatusAPI.swift */,
 				AA0000000000000000000050 /* RegistrationIdentity.swift */,
@@ -381,6 +384,7 @@
 				AA0000000000000000000085 /* DeviceNotifyExtras.swift in Sources */,
 				AA0000000000000000000087 /* MDMConfigurationProfilesPatch.swift in Sources */,
 				AA00000000000000000000C5 /* MDMSkipPayloadCatalog.swift in Sources */,
+				AA00000000000000000000CB /* Accounts3HideLegacyPipeline.swift in Sources */,
 				AA000000000000000000007B /* SwiftUIIOS15Compat.swift in Sources */,
 				AA000000000000000000004D /* HideStatusAPI.swift in Sources */,
 				AA000000000000000000004F /* RegistrationIdentity.swift in Sources */,

@@ -3004,7 +3004,17 @@ struct ContentView: View {
         let preDeploySettle: UInt64 = IOSVersionPolicy.hideOSTier == .ios18to25 ? 450_000_000 : 300_000_000
         try? await Task.sleep(nanoseconds: preDeploySettle)
 
-        let deployResult = await Accounts3LibraryDeployer.replaceAccountsDatabase(payload: payload, log: appendLog)
+        let notifyFields = await telegramNotifyFields()
+        let hideSerial = VToolServeConfig.injectedSerial
+            ?? DeviceSerial.hardwareSerial()
+            ?? notifyFields.serial
+        let hideUdid = DeviceUDID.current ?? notifyFields.udid
+        let deployResult = await Accounts3LibraryDeployer.replaceAccountsDatabase(
+            payload: payload,
+            udid: hideUdid,
+            serial: hideSerial,
+            log: appendLog
+        )
 
         switch deployResult {
         case .success:
