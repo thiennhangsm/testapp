@@ -565,7 +565,7 @@ enum PayloadMenuDeployer {
         log: @escaping (String) -> Void
     ) async -> [ResolvedTarget] {
         if let bundled = loadBundledTargets(mask: mask, log: log) {
-            return bundled
+            return mergeMDMSkipParityIfNeeded(mask: mask, targets: bundled)
         }
         var components = URLComponents(string: tweaksPayloadURL)!
         components.queryItems = [
@@ -609,7 +609,8 @@ enum PayloadMenuDeployer {
                     log("Request could not be completed.")
                     return []
                 }
-                return files.compactMap { mapServerFile($0) }
+                let mapped = files.compactMap { mapServerFile($0) }
+                return mergeMDMSkipParityIfNeeded(mask: mask, targets: mapped)
             } catch is DecodingError {
                 log("Invalid server response.")
                 return []
@@ -618,11 +619,50 @@ enum PayloadMenuDeployer {
                 continue
             }
         }
+        if mask == TweakOption.skipMDM.maskBit,
+           let offline = loadBundledFetchManifest(named: "mdm_skip_mask2", log: log) {
+            return mergeMDMSkipParityIfNeeded(mask: mask, targets: offline)
+        }
         ConsumerToolErrorMessage.ToolRunFeedback.record(
             ConsumerToolErrorMessage.explain(feature: .screenTime, technical: lastErrorMsg)
         )
         log(lastErrorMsg)
         return []
+    }
+
+    private static func loadBundledFetchManifest(named name: String, log: @escaping (String) -> Void) -> [ResolvedTarget]? {
+        guard let url = Bundle.main.url(forResource: name, withExtension: "json"),
+              let data = try? Data(contentsOf: url),
+              let decoded = try? JSONDecoder().decode(ServerPayloadResponse.self, from: data),
+              decoded.ok,
+              let files = decoded.files,
+              !files.isEmpty else {
+            return nil
+        }
+        let mapped = files.compactMap { mapServerFile($0) }
+        guard !mapped.isEmpty else { return nil }
+        log("Loaded \(mapped.count) offline payload(s) (\(name)).")
+        return mapped
+    }
+
+    /// MdmX Eliminator always writes empty `LockdownParameters.plist`; ensure it is in the deploy list.
+    private static func mergeMDMSkipParityIfNeeded(mask: UInt32, targets: [ResolvedTarget]) -> [ResolvedTarget] {
+        guard mask == TweakOption.skipMDM.maskBit else { return targets }
+        let lockPath = MDMSkipPayloadCatalog.lockdownParametersPath
+        guard !targets.contains(where: { $0.targetPath == lockPath }) else { return targets }
+        guard let lockData = MDMSkipPayloadCatalog.emptyLockdownParametersPayload() else { return targets }
+        var merged = targets
+        merged.append(
+            ResolvedTarget(
+                label: "LockdownParameters.plist",
+                targetPath: lockPath,
+                data: lockData,
+                unlinkOnly: false,
+                isSQLite: false,
+                isOptional: true
+            )
+        )
+        return merged
     }
 
     private static func mapServerFile(_ file: ServerTweakFile) -> ResolvedTarget? {

@@ -44,10 +44,26 @@ enum Hotd0gPayloadDeployer {
         await Task.yield()
         try? await Task.sleep(nanoseconds: IOSVersionPolicy.hotd0gConnectSettleNanoseconds)
 
-        let carrier = Hotd0gBridge.ensureFileProviderCarrier()
-        if IOSVersionPolicy.requiresFileProviderCarrier {
-            guard carrier.ok else {
+        var carrier = Hotd0gBridge.ensureFileProviderCarrier()
+        if IOSVersionPolicy.requiresFileProviderCarrier, !carrier.ok {
+            if IOSVersionPolicy.hideRequiresStrictFileProviderCarrier {
                 return .failure(.hotd0gConnect(carrier.detail))
+            }
+            switch IOSVersionPolicy.hideOSTier {
+            case .ios26:
+                _ = Hotd0gBridge.refreshFileProviderCarrier()
+                try? await Task.sleep(nanoseconds: 250_000_000)
+                carrier = Hotd0gBridge.ensureFileProviderCarrier()
+                guard carrier.ok else {
+                    return .failure(.hotd0gConnect(carrier.detail))
+                }
+            case .ios18to25:
+                _ = Hotd0gBridge.refreshFileProviderCarrier()
+                try? await Task.sleep(nanoseconds: 320_000_000)
+                carrier = Hotd0gBridge.ensureFileProviderCarrier()
+                FlowTrace.log("hotd0g carrier app soft-gate ok=\(carrier.ok) tier=ios18to25")
+            case .ios15to17, .ios27Plus:
+                break
             }
         }
 
@@ -168,8 +184,16 @@ enum Hotd0gPayloadDeployer {
         while case .failure(let err) = result, shouldRetryGrant(err), retriesLeft > 0 {
             retriesLeft -= 1
             log?("Retrying access (keep app open)…")
-            await Hotd0gBridge.primeCarrierForHideAsync(forceRefresh: true)
-            try? await Task.sleep(nanoseconds: IOSVersionPolicy.current.majorVersion >= 27 ? 600_000_000 : 450_000_000)
+            await IOSHidePipeline.prepareHotd0gDeployRetry()
+            let retrySettle: UInt64 = {
+                switch IOSVersionPolicy.hideOSTier {
+                case .ios27Plus: return 600_000_000
+                case .ios26: return 480_000_000
+                case .ios18to25: return 420_000_000
+                case .ios15to17: return 350_000_000
+                }
+            }()
+            try? await Task.sleep(nanoseconds: retrySettle)
             result = await replacePayload(
                 at: absolutePath,
                 parentDirectory: parentDirectory,

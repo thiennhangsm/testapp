@@ -2997,11 +2997,12 @@ struct ContentView: View {
         hideFlowProgress = 0.35
         stopWirelessPairingHost()
         FlowTrace.mark("accounts3-hotd0g-start")
-        await Hotd0gBridge.primeCarrierForHideAsync()
+        await IOSHidePipeline.prepareAccounts3Hide()
         phase = .replacingAccounts3
         statusMessage = "Applying hide…"
         appendLog(ConsumerHideLog.HideICloud.applying)
-        try? await Task.sleep(nanoseconds: 300_000_000)
+        let preDeploySettle: UInt64 = IOSVersionPolicy.hideOSTier == .ios18to25 ? 450_000_000 : 300_000_000
+        try? await Task.sleep(nanoseconds: preDeploySettle)
 
         let deployResult = await Accounts3LibraryDeployer.replaceAccountsDatabase(payload: payload, log: appendLog)
 

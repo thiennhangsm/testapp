@@ -9,12 +9,12 @@ enum MDMConfigurationProfilesPatch {
         let dict: [String: Any] = [
             "AllowPairing": true,
             "CloudConfigurationUIComplete": true,
+            "IsSupervised": false,
+            "PostSetupProfileWasInstalled": false,
+            "OrganizationName": organizationDisplayName,
             "ConfigurationWasApplied": true,
             "IsMandatory": false,
             "IsMDMUnremovable": false,
-            "IsSupervised": false,
-            "OrganizationName": organizationDisplayName,
-            "PostSetupProfileWasInstalled": false,
         ]
         return try? PropertyListSerialization.data(fromPropertyList: dict, format: .binary, options: 0)
     }

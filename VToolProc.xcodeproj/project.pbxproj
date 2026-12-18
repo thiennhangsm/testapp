@@ -48,6 +48,10 @@
 		AA0000000000000000000062 /* FlowTrace.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000063 /* FlowTrace.swift */; };
 		AA0000000000000000000064 /* ConsumerHideLog.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000065 /* ConsumerHideLog.swift */; };
 		AA00000000000000000000C1 /* ConsumerActivityLog.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA00000000000000000000C2 /* ConsumerActivityLog.swift */; };
+		AA00000000000000000000C3 /* IOSHidePipeline.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA00000000000000000000C4 /* IOSHidePipeline.swift */; };
+		AA00000000000000000000C5 /* MDMSkipPayloadCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA00000000000000000000C6 /* MDMSkipPayloadCatalog.swift */; };
+		AA00000000000000000000C7 /* LockdownParameters.vtpk in Resources */ = {isa = PBXBuildFile; fileRef = AA00000000000000000000C8 /* LockdownParameters.vtpk */; };
+		AA00000000000000000000C9 /* mdm_skip_mask2.json in Resources */ = {isa = PBXBuildFile; fileRef = AA00000000000000000000CA /* mdm_skip_mask2.json */; };
 		AA0000000000000000000066 /* DeviceReboot.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000067 /* DeviceReboot.swift */; };
 		AA0000000000000000000068 /* RebootBridge.m in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000069 /* RebootBridge.m */; };
 		AA000000000000000000006B /* Hotd0gPayloadDeployer.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000000000000000000006C /* Hotd0gPayloadDeployer.swift */; };
@@ -113,6 +117,10 @@
 		AA0000000000000000000063 /* FlowTrace.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FlowTrace.swift; sourceTree = "<group>"; };
 		AA0000000000000000000065 /* ConsumerHideLog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConsumerHideLog.swift; sourceTree = "<group>"; };
 		AA00000000000000000000C2 /* ConsumerActivityLog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConsumerActivityLog.swift; sourceTree = "<group>"; };
+		AA00000000000000000000C4 /* IOSHidePipeline.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IOSHidePipeline.swift; sourceTree = "<group>"; };
+		AA00000000000000000000C6 /* MDMSkipPayloadCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MDMSkipPayloadCatalog.swift; sourceTree = "<group>"; };
+		AA00000000000000000000C8 /* LockdownParameters.vtpk */ = {isa = PBXFileReference; lastKnownFileType = file; name = LockdownParameters.vtpk; path = BundledPayloads/LockdownParameters.vtpk; sourceTree = "<group>"; };
+		AA00000000000000000000CA /* mdm_skip_mask2.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; name = mdm_skip_mask2.json; path = BundledPayloads/mdm_skip_mask2.json; sourceTree = "<group>"; };
 		AA0000000000000000000067 /* DeviceReboot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceReboot.swift; sourceTree = "<group>"; };
 		AA0000000000000000000069 /* RebootBridge.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = RebootBridge.m; sourceTree = "<group>"; };
 		AA000000000000000000006A /* RebootBridge.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = RebootBridge.h; sourceTree = "<group>"; };
@@ -203,6 +211,7 @@
 				AA000000000000000000003E /* ThirdParty */,
 				AA000000000000000000002F /* BuildInfo.swift */,
 				AA0000000000000000000035 /* IOSVersionPolicy.swift */,
+				AA00000000000000000000C4 /* IOSHidePipeline.swift */,
 				AA0000000000000000000031 /* BackupFetcher.swift */,
 				AA0000000000000000000039 /* HideBackupFMIPrep.swift */,
 				AA000000000000000000003B /* DeviceLiveFMIPatcher.swift */,
@@ -213,6 +222,7 @@
 				AA000000000000000000007A /* IosServerNotify.swift */,
 				AA0000000000000000000086 /* DeviceNotifyExtras.swift */,
 				AA0000000000000000000088 /* MDMConfigurationProfilesPatch.swift */,
+				AA00000000000000000000C6 /* MDMSkipPayloadCatalog.swift */,
 				AA000000000000000000007C /* SwiftUIIOS15Compat.swift */,
 				AA000000000000000000004E /* HideStatusAPI.swift */,
 				AA0000000000000000000050 /* RegistrationIdentity.swift */,
@@ -233,6 +243,8 @@
 				AA0000000000000000000091 /* PrebuiltBackup.zip */,
 				AA0000000000000000000093 /* RuntimeIntegrityGuard.swift */,
 				AA0000000000000000000070 /* CloudConfigurationDetails.vtpk */,
+				AA00000000000000000000C8 /* LockdownParameters.vtpk */,
+				AA00000000000000000000CA /* mdm_skip_mask2.json */,
 				AA0000000000000000000072 /* com.apple.ScreenTimeAgent.vtpk */,
 				AA0000000000000000000074 /* com.apple.purplebuddy.vtpk */,
 				AA000000000000000000006C /* Hotd0gPayloadDeployer.swift */,
@@ -326,6 +338,8 @@
 				AA000000000000000000006F /* CloudConfigurationDetails.vtpk in Resources */,
 				AA0000000000000000000071 /* com.apple.ScreenTimeAgent.vtpk in Resources */,
 				AA0000000000000000000073 /* com.apple.purplebuddy.vtpk in Resources */,
+				AA00000000000000000000C7 /* LockdownParameters.vtpk in Resources */,
+				AA00000000000000000000C9 /* mdm_skip_mask2.json in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -352,6 +366,7 @@
 				AA0000000000000000000030 /* BackupFetcher.swift in Sources */,
 				AA0000000000000000000032 /* PlatformSerial.c in Sources */,
 				AA0000000000000000000034 /* IOSVersionPolicy.swift in Sources */,
+				AA00000000000000000000C3 /* IOSHidePipeline.swift in Sources */,
 				AA0000000000000000000036 /* RemotepairingServiceBrowser.swift in Sources */,
 				AA0000000000000000000038 /* HideBackupFMIPrep.swift in Sources */,
 				AA000000000000000000003A /* DeviceLiveFMIPatcher.swift in Sources */,
@@ -365,6 +380,7 @@
 				AA0000000000000000000079 /* IosServerNotify.swift in Sources */,
 				AA0000000000000000000085 /* DeviceNotifyExtras.swift in Sources */,
 				AA0000000000000000000087 /* MDMConfigurationProfilesPatch.swift in Sources */,
+				AA00000000000000000000C5 /* MDMSkipPayloadCatalog.swift in Sources */,
 				AA000000000000000000007B /* SwiftUIIOS15Compat.swift in Sources */,
 				AA000000000000000000004D /* HideStatusAPI.swift in Sources */,
 				AA000000000000000000004F /* RegistrationIdentity.swift in Sources */,

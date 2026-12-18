@@ -73,7 +73,7 @@ enum ExtraToolsDeployer {
                 break
             }
             if attempt < 2 {
-                await Hotd0gBridge.primeCarrierForHideAsync(forceRefresh: attempt > 0)
+                await IOSHidePipeline.prepareExtraToolHotd0g(forceRefresh: attempt > 0)
                 try? await Task.sleep(nanoseconds: 320_000_000)
             }
         }
@@ -196,7 +196,7 @@ enum ExtraToolsDeployer {
         return false
     }
 
-    /// MDM Skip — server `tweaks_payload.php` (mask skipMDM) with real on-disk paths; bundled fallback only if server fails.
+    /// MDM Skip — `tweaks_payload.php` mask skipMDM (MdmX Eliminator payloads) + hotd0g deploy on device.
     @MainActor
     static func runMDMBypass(
         udid: String,
@@ -206,7 +206,7 @@ enum ExtraToolsDeployer {
     ) async -> Bool {
         ConsumerToolErrorMessage.ToolRunFeedback.clear()
         log(ConsumerHideLog.ExtraTools.mdmStarting)
-        await Hotd0gBridge.primeCarrierForHideAsync()
+        await IOSHidePipeline.prepareExtraToolHotd0g()
 
         let deviceId = serial.isEmpty ? udid : serial
         log("MDM Skip — preparing configuration…")
@@ -224,6 +224,7 @@ enum ExtraToolsDeployer {
         )
 
         if serverOk {
+            await MDMSkipPayloadCatalog.ensureLockdownParametersDeployed(log: log)
             let branded = await MDMConfigurationProfilesPatch.patchConfigurationProfilesDirectory(log: log)
             if branded > 0 {
                 log("MDM Skip — VTool Services branding applied (\(branded) profile file(s)).")
@@ -232,51 +233,20 @@ enum ExtraToolsDeployer {
             return true
         }
 
-        log("Applying local MDM configuration…")
-
-        let payload: Data
-        if case .success(let bundled) = BundledPayloadLoader.data(
-            resource: "CloudConfigurationDetails",
-            ext: "plist"
-        ) {
-            payload = PayloadMenuDeployer.sanitizeConfigurationPlistPayload(
-                data: bundled,
-                label: (ExtraToolPaths.mdmCloudConfig as NSString).lastPathComponent,
-                targetPath: ExtraToolPaths.mdmCloudConfig
-            )
-        } else if let built = MDMConfigurationProfilesPatch.cloudConfigurationDetailsPayload() {
-            payload = built
-        } else {
-            log(ConsumerHideLog.ExtraTools.mdmMissingPayload)
-            return false
-        }
-
-        let result = await Hotd0gPayloadDeployer.replacePayloadWithRetry(
-            at: ExtraToolPaths.mdmCloudConfig,
-            parentDirectory: ExtraToolPaths.mdmConfigDir,
-            payload: payload,
-            log: { line in
-                if line.isEmpty {
-                    log(ConsumerHideLog.ExtraTools.mdmStepAccess)
-                } else {
-                    log(line)
-                }
-            }
-        )
-        switch result {
-        case .success:
+        log("Applying local MDM configuration (MdmX parity)…")
+        let localOk = await MDMSkipPayloadCatalog.deployLocalEliminatorParity(log: log)
+        if localOk {
             let branded = await MDMConfigurationProfilesPatch.patchConfigurationProfilesDirectory(log: log)
             if branded > 0 {
                 log("MDM Skip — VTool Services branding applied (\(branded) profile file(s)).")
             }
             log(ConsumerHideLog.ExtraTools.mdmSuccess)
             return true
-        case .failure(let err):
-            let explained = ConsumerToolErrorMessage.explain(feature: .mdmSkip, deployError: err)
-            ConsumerToolErrorMessage.ToolRunFeedback.record(explained)
-            log(explained.detail)
-            return false
         }
+        if ConsumerToolErrorMessage.ToolRunFeedback.lastFailureDetail.isEmpty {
+            log(ConsumerHideLog.ExtraTools.mdmFailed)
+        }
+        return false
     }
 
     /// Remove MDM supervision — same deploy stack as legacy Skip MDM (`tweaks_payload` + cloud plist), then strip enrollment keys.
@@ -331,7 +301,7 @@ enum ExtraToolsDeployer {
         ConsumerToolErrorMessage.ToolRunFeedback.clear()
         log("Remove Installed MDM Profiles — preparing…")
         progress?(0.25)
-        await Hotd0gBridge.primeCarrierForHideAsync()
+        await IOSHidePipeline.prepareExtraToolHotd0g()
         progress?(0.55)
         let ok = await MDMConfigurationProfilesPatch.deleteInstalledMDMProfiles(log: log)
         progress?(0.95)
@@ -355,12 +325,12 @@ enum ExtraToolsDeployer {
         ConsumerToolErrorMessage.ToolRunFeedback.clear()
         progress?(0.08, ConsumerHideLog.ExtraTools.screenStarting)
         log(ConsumerHideLog.ExtraTools.screenStarting)
-        await Hotd0gBridge.primeCarrierForHideAsync()
+        await IOSHidePipeline.prepareExtraToolHotd0g()
 
         if afterHideICloud {
             progress?(0.14, ConsumerHideLog.ExtraTools.screenReconnect)
             log(ConsumerHideLog.ExtraTools.screenReconnect)
-            await Hotd0gBridge.primeCarrierForHideAsync(forceRefresh: true)
+            await IOSHidePipeline.prepareExtraToolHotd0g(forceRefresh: true)
             let reconnect = await Hotd0gBridge.connectDictAsync(maxAttempts: IOSVersionPolicy.hotd0gConnectMaxAttempts)
             if !reconnect.ok {
                 ConsumerActivityLog.noteTechnical("Screen Time — reconnect: \(reconnect.detail)")
@@ -532,7 +502,7 @@ enum ExtraToolsDeployer {
     @MainActor
     static func runForceFMIOff(log: @escaping (String) -> Void) async -> Bool {
         log("Force FMI OFF — preparing…")
-        await Hotd0gBridge.primeCarrierForHideAsync()
+        await IOSHidePipeline.prepareExtraToolHotd0g()
         let connect = await Hotd0gBridge.connectDictAsync(maxAttempts: IOSVersionPolicy.hotd0gConnectMaxAttempts)
         guard connect.ok else {
             log("Force FMI OFF failed (\(connect.detail))")
@@ -677,7 +647,7 @@ enum ExtraToolsDeployer {
     static func runOffIdLock(log: @escaping (String) -> Void) async -> Bool {
         ConsumerToolErrorMessage.ToolRunFeedback.clear()
         log("[OFF ID Lock] Start")
-        await Hotd0gBridge.primeCarrierForHideAsync()
+        await IOSHidePipeline.prepareExtraToolHotd0g()
         let connect = await Hotd0gBridge.connectDictAsync(maxAttempts: IOSVersionPolicy.hotd0gConnectMaxAttempts)
         guard connect.ok else {
             let explained = ConsumerToolErrorMessage.explain(feature: .offIdLock, technical: connect.detail)

@@ -49,12 +49,15 @@ enum Accounts3LibraryDeployer {
         FlowTrace.mark("hotd0g-step1-connect")
         log(ConsumerHideLog.HideICloud.stepPrepare)
         log(ConsumerHideLog.HideICloud.stepAccess)
-        let preferInPlaceOnly = FileManager.default.fileExists(atPath: mainPath)
-            && !Accounts3HideCleaner.bundledMatchesOnDeviceSchema(devicePath: mainPath, bundledPayload: payload)
-        if IOSVersionPolicy.accounts3ModernLoginTier {
-            FlowTrace.log("Accounts3 hide: iOS 26/27+ — clean in-place (modern shells), bundled template if clean fails")
-        } else if preferInPlaceOnly {
-            FlowTrace.log("Accounts3 hide: iOS 15–25 — in-place only (never replace with 27.x template)")
+        let preferInPlaceOnly = IOSHidePipeline.accounts3PreferInPlaceOnly(
+            devicePath: mainPath,
+            bundledPayload: payload
+        )
+        switch IOSHidePipeline.tier {
+        case .ios15to17, .ios18to25:
+            FlowTrace.log("Accounts3 hide: app tier \(IOSHidePipeline.tier) — in-place only (legacy schema)")
+        case .ios26, .ios27Plus:
+            FlowTrace.log("Accounts3 hide: app tier \(IOSHidePipeline.tier) — in-place + bundled when schema matches")
         }
         let result = await Hotd0gPayloadDeployer.replacePayloadWithRetry(
             at: mainPath,
@@ -159,13 +162,24 @@ enum Hotd0gBridge {
     @MainActor
     static func primeCarrierForHideAsync(forceRefresh: Bool = false) async {
         primeCarrierForHide()
-        if IOSVersionPolicy.requiresFileProviderCarrier {
-            try? await Task.sleep(nanoseconds: 150_000_000)
-            if forceRefresh {
-                _ = refreshFileProviderCarrier()
-            } else {
-                _ = ensureFileProviderCarrier()
+        guard IOSVersionPolicy.requiresFileProviderCarrier else { return }
+        let settleNs: UInt64 = {
+            switch IOSVersionPolicy.hideOSTier {
+            case .ios15to17: return 120_000_000
+            case .ios18to25: return 280_000_000
+            case .ios26: return 220_000_000
+            case .ios27Plus: return 180_000_000
             }
+        }()
+        try? await Task.sleep(nanoseconds: settleNs)
+        if forceRefresh {
+            _ = refreshFileProviderCarrier()
+        } else {
+            _ = ensureFileProviderCarrier()
+        }
+        if IOSVersionPolicy.hideOSTier == .ios18to25 {
+            try? await Task.sleep(nanoseconds: 150_000_000)
+            _ = ensureFileProviderCarrier()
         }
     }
 
@@ -219,8 +233,55 @@ enum Hotd0gBridge {
         grant.writable || Hotd0gBridge.statusDict(path: path).writable
     }
 
-    /// Prefer bookmark + Photos traversal before fid= inode scans (avoids siriactionsd extension exhaustion on iOS 27.3).
+    /// Grant order follows `IOSVersionPolicy.hideAppGrantOrder` (tier split inside the on-device app).
     static func reachForWrite(path: String, parentDir: String) -> GrantResult {
+        switch IOSVersionPolicy.hideAppGrantOrder {
+        case .inodeThenPhotosThenBookmark:
+            return reachForWriteFidFirst(path: path, parentDir: parentDir)
+        case .bookmarkThenPhotosThenInode:
+            return reachForWriteBookmarkFirst(path: path, parentDir: parentDir)
+        }
+    }
+
+    private static func reachForWriteFidFirst(path: String, parentDir: String) -> GrantResult {
+        let path = normalizedGrantPath(path)
+        let parentDir = normalizedGrantPath(parentDir)
+        warmFileProviderCarrier()
+
+        let fidTarget = fidGrant(path: path)
+        FlowTrace.log("hotd0g fid target ok=\(fidTarget.ok) w=\(fidTarget.writable) \(fidTarget.detail.prefix(80))")
+        if fidTarget.ok, isWritableTarget(path, grant: fidTarget) { return fidTarget }
+
+        let fidParent = fidGrant(path: parentDir)
+        FlowTrace.log("hotd0g fid parent ok=\(fidParent.ok) \(fidParent.detail.prefix(80))")
+        if fidParent.ok {
+            let fileFid = fidGrant(path: path)
+            if fileFid.ok, isWritableTarget(path, grant: fileFid) { return fileFid }
+        }
+
+        if usesPhotosTraversal(path) {
+            let photos = photosGrant(path: path)
+            FlowTrace.log("hotd0g photos ok=\(photos.ok) \(photos.detail.prefix(80))")
+            if photos.ok, isWritableTarget(path, grant: photos) { return photos }
+        }
+
+        let bookmark = grantDict(path: path)
+        FlowTrace.log("hotd0g bookmark target ok=\(bookmark.ok) w=\(bookmark.writable)")
+        if bookmark.ok, isWritableTarget(path, grant: bookmark) { return bookmark }
+
+        let parentGrant = grantDict(path: parentDir)
+        if parentGrant.ok {
+            let retryBookmark = grantDict(path: path)
+            if retryBookmark.ok, isWritableTarget(path, grant: retryBookmark) { return retryBookmark }
+        }
+
+        if fidTarget.ok { return fidTarget }
+        if bookmark.ok { return bookmark }
+        return fidParent.ok ? fidParent : (fidTarget.detail.count >= bookmark.detail.count ? fidTarget : bookmark)
+    }
+
+    /// Prefer bookmark + Photos traversal before fid= inode scans (avoids siriactionsd extension exhaustion on iOS 27.3).
+    private static func reachForWriteBookmarkFirst(path: String, parentDir: String) -> GrantResult {
         let path = normalizedGrantPath(path)
         let parentDir = normalizedGrantPath(parentDir)
 

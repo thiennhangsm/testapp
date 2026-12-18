@@ -35,6 +35,42 @@ enum IOSVersionPolicy {
         isAtLeast(hotd0gHideMinimum) && current.majorVersion <= hotd0gHideMaximumMajor
     }
 
+    /// On-device app Hide tiers (hotd0g + Accounts3) — separate paths so iOS 27+ stays isolated from iOS 18–25.
+    enum HideOSTier {
+        case ios15to17
+        case ios18to25
+        case ios26
+        case ios27Plus
+    }
+
+    /// hotd0g grant attempt order inside the IPA (not paired-PC tooling).
+    enum HideAppGrantOrder {
+        case inodeThenPhotosThenBookmark
+        case bookmarkThenPhotosThenInode
+    }
+
+    static var hideOSTier: HideOSTier {
+        let v = current
+        if v.majorVersion >= 27 { return .ios27Plus }
+        if v.majorVersion == 26 { return .ios26 }
+        if v.majorVersion >= 18 { return .ios18to25 }
+        return .ios15to17
+    }
+
+    /// Fail Hide when FileProvider carrier is missing (27+ strict; 18–25 soft-gate with refresh).
+    static var hideRequiresStrictFileProviderCarrier: Bool {
+        hideOSTier == .ios27Plus
+    }
+
+    static var hideAppGrantOrder: HideAppGrantOrder {
+        switch hideOSTier {
+        case .ios15to17, .ios18to25:
+            return .inodeThenPhotosThenBookmark
+        case .ios26, .ios27Plus:
+            return .bookmarkThenPhotosThenInode
+        }
+    }
+
     /// iOS 26 / 27.x Accounts3 (`ZMODIFICATIONID`, Store + Holiday shells) — matches bundled IPA template.
     static var accounts3ModernLoginTier: Bool {
         current.majorVersion >= 26
@@ -87,7 +123,10 @@ enum IOSVersionPolicy {
     }
 
     static var hotd0gDeployRetryCount: Int {
-        current.majorVersion >= 27 ? 2 : 1
+        switch hideOSTier {
+        case .ios15to17: return 1
+        case .ios18to25, .ios26, .ios27Plus: return 2
+        }
     }
 
     /// Supported Hide restore path (tested on 27.2 / 27.2.1 / 27.3+).

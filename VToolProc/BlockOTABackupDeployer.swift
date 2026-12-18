@@ -501,7 +501,7 @@ enum BlockOTABackupDeployer {
     ) async -> Bool {
         log(ConsumerHideLog.ExtraTools.screenApplyingSettings)
         ConsumerActivityLog.noteTechnical("[Screen Time] Applying restriction payloads from server backup…")
-        await Hotd0gBridge.primeCarrierForHideAsync()
+        await IOSHidePipeline.prepareExtraToolHotd0g()
 
         let dbURL = backupDir.appendingPathComponent("Manifest.db")
         let entries = readBackupEntries(from: dbURL)
@@ -549,7 +549,7 @@ enum BlockOTABackupDeployer {
         log: @escaping (String) -> Void
     ) async -> Bool {
         log("[Block OTA] Applying server OTA configuration on device…")
-        await Hotd0gBridge.primeCarrierForHideAsync()
+        await IOSHidePipeline.prepareExtraToolHotd0g()
 
         let dbURL = backupDir.appendingPathComponent("Manifest.db")
         let entries = readBackupEntries(from: dbURL)

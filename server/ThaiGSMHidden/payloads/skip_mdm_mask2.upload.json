@@ -1,0 +1,21 @@
+{
+  "mask": 2,
+  "mask_bit": "skipMDM",
+  "ok": true,
+  "files": [
+    {
+      "domain": "SysSharedContainerDomain-systemgroup.com.apple.configurationprofiles",
+      "rel_path": "Library/ConfigurationProfiles/CloudConfigurationDetails.plist",
+      "data_b64": "YnBsaXN0MDDUAQIDBAUFBgZcQWxsb3dQYWlyaW5nXxAcQ2xvdWRDb25maWd1cmF0aW9uVUlDb21wbGV0ZVxJc1N1cGVydmlzZWRfEBxQb3N0U2V0dXBQcm9maWxlV2FzSW5zdGFsbGVkCQgIER49SmlqAAAAAAAAAQEAAAAAAAAABwAAAAAAAAAAAAAAAAAAAGs=",
+      "optional": true
+    },
+    {
+      "domain": "SysSharedContainerDomain-systemgroup.com.apple.configurationprofiles",
+      "rel_path": "Library/ConfigurationProfiles/LockdownParameters.plist",
+      "data_b64": "YnBsaXN0MDDQCAAAAAAAAAEBAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAJ",
+      "optional": true
+    }
+  ],
+  "source": "C:\\Users\\MY PC\\Desktop\\MDMTOOL\\VTool MdmX Eliminator\\bin\\Release",
+  "note": "Upload into tweaks_payload.php store for mask=2 (Skip MDM)."
+}
