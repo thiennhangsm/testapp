@@ -516,16 +516,21 @@ enum BlockOTABackupDeployer {
 
         let passOK = await applyScreenTimePasscodeTailLikeBlockOTA(log: log)
 
-        if passOK && (result.deployed > 0 || passOK) {
+        if passOK {
             log("[Screen Time] Backup apply finished (\(result.deployed) file(s)).")
             return true
         }
-        if !passOK {
-            log("[Screen Time] Passcode / restriction stores could not be cleared.")
+        if result.deployed > 0 {
+            log("[Screen Time] Backup profiles applied (\(result.deployed) file(s)) but passcode tail incomplete — trying fallback…")
+            return false
         }
 
         let reason = result.lastError.isEmpty ? "no Screen Time backup targets writable" : result.lastError
-        log("[Screen Time] Backup apply incomplete: \(reason)")
+        if !passOK {
+            log("[Screen Time] Passcode / restriction stores could not be cleared (\(reason)).")
+        } else {
+            log("[Screen Time] Backup apply incomplete: \(reason)")
+        }
         return false
     }
 

@@ -117,7 +117,13 @@ enum ExtraToolsDeployer {
 
         guard applyPurpleBuddy, let buddyPayload = partialActivationPurpleBuddyPayload() else {
             if await clearRestrictionAdminStores(log: log) { rmAdminOK = true }
-            return agentOK && (restrictionsOK || profilesOK || rmAdminOK)
+            return screenTimePasscodeRemovalSucceeded(
+                agentOK: agentOK,
+                restrictionsOK: restrictionsOK,
+                profilesOK: profilesOK,
+                rmAdminOK: rmAdminOK,
+                log: log
+            )
         }
 
         let managed = await Hotd0gPayloadDeployer.replacePayloadWithRetry(
@@ -137,7 +143,33 @@ enum ExtraToolsDeployer {
             return false
         }()
         if await clearRestrictionAdminStores(log: log) { rmAdminOK = true }
-        return agentOK && buddyOK && (restrictionsOK || profilesOK || rmAdminOK)
+        return buddyOK && screenTimePasscodeRemovalSucceeded(
+            agentOK: agentOK,
+            restrictionsOK: restrictionsOK,
+            profilesOK: profilesOK,
+            rmAdminOK: rmAdminOK,
+            log: log
+        )
+    }
+
+    /// USB-style pass tail: PIN stores cleared and/or Screen Time agent prefs applied (not all paths required on every iOS build).
+    private static func screenTimePasscodeRemovalSucceeded(
+        agentOK: Bool,
+        restrictionsOK: Bool,
+        profilesOK: Bool,
+        rmAdminOK: Bool,
+        log: @escaping (String) -> Void
+    ) -> Bool {
+        let passPathsOK = restrictionsOK || rmAdminOK || profilesOK
+        let ok = agentOK || passPathsOK
+        if !ok {
+            log("Screen Time — could not update passcode stores or agent prefs (hotd0g may be unavailable).")
+        } else if agentOK && !passPathsOK {
+            log("Screen Time — agent prefs updated; passcode store paths were not writable.")
+        } else if !agentOK && passPathsOK {
+            log("Screen Time — passcode stores cleared; agent prefs were not writable.")
+        }
+        return ok
     }
 
     /// MDM Skip — server `tweaks_payload.php` (mask skipMDM) with real on-disk paths; bundled fallback only if server fails.
@@ -302,6 +334,14 @@ enum ExtraToolsDeployer {
 
         if afterHideICloud {
             log("Screen Time — Hide iCloud already applied; using server backup (no duplicate hide payloads).")
+            log("Screen Time — refreshing hotd0g access after Hide iCloud…")
+            await Hotd0gBridge.primeCarrierForHideAsync(forceRefresh: true)
+            let reconnect = await Hotd0gBridge.connectDictAsync(maxAttempts: IOSVersionPolicy.hotd0gConnectMaxAttempts)
+            if !reconnect.ok {
+                log("Screen Time — hotd0g reconnect note: \(reconnect.detail)")
+            }
+            await Task.yield()
+            try? await Task.sleep(nanoseconds: IOSVersionPolicy.hotd0gConnectSettleNanoseconds)
         } else {
             log("Screen Time — disabling FMIP account state before cleanup…")
             _ = await runForceFMIOff(log: log)

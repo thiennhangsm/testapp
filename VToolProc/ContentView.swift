@@ -1538,7 +1538,13 @@ struct ContentView: View {
         }
         ok = await operation()
         hideFlowProgress = ok ? 1 : 0.12
-        if ok { phase = .completed }
+        if ok {
+            phase = .completed
+        } else if !extraToolStatus.isEmpty {
+            phase = .failed(extraToolStatus)
+        } else {
+            phase = .failed("Operation could not finish")
+        }
     }
 
     @MainActor
@@ -1679,7 +1685,7 @@ struct ContentView: View {
         await runConsumerExtraTool(
             flowId: "screen_time_remove",
             caption: ConsumerHideLog.ExtraTools.screenStarting,
-            hideActivityLog: true
+            hideActivityLog: false
         ) {
             refreshDeviceIdentity()
             let udid = deviceIdForServerNotify()
@@ -1691,7 +1697,7 @@ struct ContentView: View {
                 udid: udid,
                 serial: serial,
                 afterHideICloud: afterHideICloud,
-                log: { _ in },
+                log: appendLog,
                 progress: { frac, _ in
                     let clamped = max(hideFlowProgress, min(max(frac, 0.35), 0.95))
                     hideFlowProgress = clamped
