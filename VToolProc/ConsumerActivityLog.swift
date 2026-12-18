@@ -1,6 +1,7 @@
 import Foundation
 
 /// Filters on-screen activity log — technical pipeline details go to FlowTrace / run log relay only.
+@MainActor
 enum ConsumerActivityLog {
     static func shouldDisplayInUI(_ line: String) -> Bool {
         if BuildInfo.showInternalDiagnostics { return true }
