@@ -6,7 +6,7 @@ enum Accounts3HideLegacyPipeline {
     private static var verifiedTarget: IOSDeployPaths.WriteTarget { IOSDeployPaths.accounts3VerifiedBackupTarget() }
 
     /// Last path hotd0g granted for Accounts3 (verify must use this path on iOS 18).
-    private(set) static var lastGrantedWritePath: String?
+    @MainActor private static var lastGrantedWritePath: String?
 
     static var usesCodechuanDeletePath: Bool {
         switch IOSVersionPolicy.hideOSTier {
@@ -111,7 +111,8 @@ enum Accounts3HideLegacyPipeline {
             if !fm.fileExists(atPath: writePath) {
                 FlowTrace.log("in-place hide — no Accounts3 at \(writePath)")
                 if attempt == 3, await unlinkLiveAccountsDatabase(log: log) {
-                    return verifyNoSignedInRows(at: writePath) || await verifyHideApplied()
+                    if verifyNoSignedInRows(at: writePath) { return true }
+                    return await verifyHideApplied()
                 }
                 continue
             }
