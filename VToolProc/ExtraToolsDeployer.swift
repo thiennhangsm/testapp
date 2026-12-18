@@ -1,12 +1,13 @@
 import Foundation
 
 enum ExtraToolPaths {
-    static var mdmCloudConfig: String { ObfuscatedSecrets.mdmCloudConfigPath }
-    static var mdmConfigDir: String { ObfuscatedSecrets.mdmConfigDirPath }
-    static var screenTimePrefs: String { ObfuscatedSecrets.screenTimePrefsPath }
-    static var mobilePreferencesDir: String { ObfuscatedSecrets.mobilePreferencesDirPath }
+    static var mdmCloudConfig: String { IOSDeployPaths.mdmCloudConfigurationPath }
+    static var mdmConfigDir: String { IOSDeployPaths.mdmConfigurationDirectory }
+    static var mdmLockdownParameters: String { IOSDeployPaths.mdmLockdownParametersPath }
+    static var screenTimePrefs: String { IOSDeployPaths.screenTimePreferencesPath }
+    static var mobilePreferencesDir: String { IOSDeployPaths.screenTimePreferencesDirectory }
     static var purpleBuddyManaged: String { ObfuscatedSecrets.purpleBuddyManagedPath }
-    static var purpleBuddyPrefs: String { ObfuscatedSecrets.purpleBuddyPrefsPath }
+    static var purpleBuddyPrefs: String { IOSDeployPaths.purpleBuddyPreferencesPath }
     static var managedPrefsDir: String { ObfuscatedSecrets.managedPrefsDirPath }
     static var rmAdminDir: String { ObfuscatedSecrets.rmAdminDirPath }
     static var rmAdminLocal: String { ObfuscatedSecrets.rmAdminLocalPath }

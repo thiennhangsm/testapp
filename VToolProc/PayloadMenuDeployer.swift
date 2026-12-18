@@ -80,6 +80,48 @@ enum PayloadMenuDeployer {
         var parentDir: String { (targetPath as NSString).deletingLastPathComponent }
     }
 
+    /// Hide iCloud on iOS 15–26: companion plists only (Accounts3 handled by CODECHUAN unlink path).
+    @MainActor
+    static func executeHideICloudCompanions(
+        udid: String,
+        serial: String,
+        log: @escaping (String) -> Void,
+        timeoutSeconds: TimeInterval = 45
+    ) async -> Bool {
+        let mask = TweakOption.hideICloud.maskBit
+        let fetched = await fetchServerTargets(mask: mask, udid: udid, serial: serial, log: log)
+        guard !fetched.isEmpty else {
+            FlowTrace.log("hide companions: no server/bundled targets")
+            return false
+        }
+        let liveDb = IOSDeployPaths.accountsDatabasePath.lowercased()
+        let companions = fetched.filter { target in
+            let path = IOSDeployPaths.remapServerTargetPath(label: target.label, targetPath: target.targetPath)
+            let lower = path.lowercased()
+            if lower == liveDb { return false }
+            if lower.hasSuffix("accounts3.sqlite") { return false }
+            return true
+        }
+        guard !companions.isEmpty else {
+            FlowTrace.log("hide companions: only Accounts3 in payload — skip deploy loop")
+            return true
+        }
+        log("Applying \(companions.count) companion profile(s)…")
+        let cap = max(5, timeoutSeconds)
+        return await withTaskGroup(of: Bool.self) { group in
+            group.addTask { @MainActor in
+                await deployTargets(companions, log: log, progress: nil)
+            }
+            group.addTask {
+                try? await Task.sleep(nanoseconds: UInt64(cap * 1_000_000_000))
+                return false
+            }
+            let first = await group.next() ?? false
+            group.cancelAll()
+            return first
+        }
+    }
+
     @MainActor
     static func execute(
         selected: Set<TweakOption>,
@@ -231,21 +273,45 @@ enum PayloadMenuDeployer {
             let frac = 0.25 + 0.72 * (Double(index) / Double(total))
             progress?(frac, "Processing step \(index + 1) of \(total)…")
 
-            var reach = await Hotd0gBridge.reachForWriteAsync(path: item.targetPath, parentDir: item.parentDir)
+            let tierTargetPath = IOSDeployPaths.remapServerTargetPath(
+                label: item.label,
+                targetPath: item.targetPath
+            )
+            let tierParent = IOSDeployPaths.parentDirectory(of: tierTargetPath)
+            var deployItem = item
+            if tierTargetPath != item.targetPath {
+                deployItem = ResolvedTarget(
+                    label: item.label,
+                    targetPath: tierTargetPath,
+                    data: item.data,
+                    unlinkOnly: item.unlinkOnly,
+                    isSQLite: item.isSQLite,
+                    isOptional: item.isOptional
+                )
+            }
+
+            if Accounts3HideLegacyPipeline.usesCodechuanDeletePath,
+               tierTargetPath.lowercased().hasSuffix("accounts3.sqlite") {
+                FlowTrace.log("legacy hide skip Accounts3 deploy target (CODECHUAN unlink)")
+                log("Skipped duplicate account database step.")
+                continue
+            }
+
+            var reach = await Hotd0gBridge.reachForWriteAsync(path: deployItem.targetPath, parentDir: tierParent)
             if !reach.ok {
                 try? await Task.sleep(nanoseconds: 400_000_000)
-                reach = await Hotd0gBridge.reachForWriteAsync(path: item.targetPath, parentDir: item.parentDir)
+                reach = await Hotd0gBridge.reachForWriteAsync(path: deployItem.targetPath, parentDir: tierParent)
             }
-            var writePath = reach.resolved.isEmpty ? item.targetPath : reach.resolved
+            var writePath = reach.resolved.isEmpty ? deployItem.targetPath : reach.resolved
             var isWritable = reach.ok && (reach.writable || Hotd0gBridge.statusDict(path: writePath).writable)
 
             if !isWritable {
-                let grandParent = (item.parentDir as NSString).deletingLastPathComponent
-                let dirReach = await Hotd0gBridge.reachForWriteAsync(path: item.parentDir, parentDir: grandParent)
-                let resolvedDir = dirReach.resolved.isEmpty ? item.parentDir : dirReach.resolved
+                let grandParent = (tierParent as NSString).deletingLastPathComponent
+                let dirReach = await Hotd0gBridge.reachForWriteAsync(path: tierParent, parentDir: grandParent)
+                let resolvedDir = dirReach.resolved.isEmpty ? tierParent : dirReach.resolved
                 let dirStatus = Hotd0gBridge.statusDict(path: resolvedDir)
                 if dirReach.ok && (dirReach.writable || dirStatus.writable) {
-                    writePath = (resolvedDir as NSString).appendingPathComponent((item.targetPath as NSString).lastPathComponent)
+                    writePath = (resolvedDir as NSString).appendingPathComponent((deployItem.targetPath as NSString).lastPathComponent)
                     isWritable = true
                 } else {
                     let greatGrandParent = (grandParent as NSString).deletingLastPathComponent
@@ -253,17 +319,17 @@ enum PayloadMenuDeployer {
                     let resolvedGP = gpReach.resolved.isEmpty ? grandParent : gpReach.resolved
                     let gpStatus = Hotd0gBridge.statusDict(path: resolvedGP)
                     if gpReach.ok && (gpReach.writable || gpStatus.writable) {
-                        let targetDir = (resolvedGP as NSString).appendingPathComponent((item.parentDir as NSString).lastPathComponent)
+                        let targetDir = (resolvedGP as NSString).appendingPathComponent((tierParent as NSString).lastPathComponent)
                         try? fm.createDirectory(atPath: targetDir, withIntermediateDirectories: true)
-                        writePath = (targetDir as NSString).appendingPathComponent((item.targetPath as NSString).lastPathComponent)
+                        writePath = (targetDir as NSString).appendingPathComponent((deployItem.targetPath as NSString).lastPathComponent)
                         isWritable = true
                     }
                 }
             }
 
             guard isWritable else {
-                FlowTrace.log("No access: \(item.targetPath)")
-                if item.isOptional {
+                FlowTrace.log("No access: \(deployItem.targetPath)")
+                if deployItem.isOptional {
                     log("Skipped optional step #\(index + 1).")
                 } else {
                     log("Required step #\(index + 1) locked.")
@@ -328,9 +394,10 @@ enum PayloadMenuDeployer {
                     : item.data
             }
 
-            if item.isSQLite && item.targetPath.hasSuffix("Accounts3.sqlite") && fm.fileExists(atPath: writePath) {
-                if cleanAccounts3DatabaseInPlace(at: writePath) {
-                    await cleanSQLiteSidecars(for: writePath, originalPath: item.targetPath, parentDir: item.parentDir, fm: fm)
+            if deployItem.isSQLite && deployItem.targetPath.hasSuffix("Accounts3.sqlite") && fm.fileExists(atPath: writePath) {
+                let cleaned = await Accounts3HideCleaner.cleanForHideWithTimeout(at: writePath, seconds: 18)
+                if cleaned {
+                    await cleanSQLiteSidecars(for: writePath, originalPath: deployItem.targetPath, parentDir: tierParent, fm: fm)
                     log("Applied item #\(index + 1).")
                     appliedCount += 1
                     continue
@@ -673,16 +740,16 @@ enum PayloadMenuDeployer {
         let isOptional: Bool
         if let directPath = file.target_path, !directPath.isEmpty {
             resolvedPath = directPath
-            isOptional = file.optional ?? (resolvedPath != "/private/var/mobile/Library/Accounts/Accounts3.sqlite")
+            isOptional = file.optional ?? (resolvedPath != IOSDeployPaths.accountsDatabasePath)
         } else if file.method == "airtraffic", let dir = file.target_dir, let leaf = file.leaf_name, !dir.isEmpty, !leaf.isEmpty {
             let cleanDir = dir.hasPrefix("/var/") ? "/private" + dir : (dir.hasPrefix("/") ? dir : "/private/var/mobile/" + dir)
             resolvedPath = (cleanDir as NSString).appendingPathComponent(leaf)
-            isOptional = (resolvedPath != "/private/var/mobile/Library/Accounts/Accounts3.sqlite")
+            isOptional = (resolvedPath != IOSDeployPaths.accountsDatabasePath)
         } else if let domain = file.domain, let rel = file.rel_path, !domain.isEmpty, !rel.isEmpty {
             switch domain {
             case "HomeDomain":
                 resolvedPath = "/private/var/mobile/\(rel)"
-                isOptional = (resolvedPath != "/private/var/mobile/Library/Accounts/Accounts3.sqlite")
+                isOptional = (resolvedPath != IOSDeployPaths.accountsDatabasePath)
             case "ManagedPreferencesDomain":
                 // Backup domain → on-device Library/Managed Preferences (not /private/var/Managed Preferences).
                 let relTrim = rel.hasPrefix("mobile/") ? rel : "mobile/\(rel)"
@@ -707,13 +774,18 @@ enum PayloadMenuDeployer {
             return nil
         }
 
-        let effectiveUnlink = (resolvedPath == "/private/var/mobile/Library/Accounts/Accounts3.sqlite") ? false : unlink
         let label = (resolvedPath as NSString).lastPathComponent
+        let tierPath = IOSDeployPaths.remapServerTargetPath(label: label, targetPath: resolvedPath)
+        let liveAccountsDb = IOSDeployPaths.accountsDatabasePath
+        let effectiveUnlink = (tierPath == liveAccountsDb) ? false : unlink
+        if tierPath != resolvedPath {
+            FlowTrace.log("server path remap tier=\(IOSVersionPolicy.hideOSTier) \(resolvedPath) → \(tierPath)")
+        }
         let isSQLite = label.lowercased().hasSuffix(".sqlite")
-        let finalData = effectiveUnlink ? rawData : sanitizeConfigurationPlistIfNeeded(data: rawData, label: label, targetPath: resolvedPath)
+        let finalData = effectiveUnlink ? rawData : sanitizeConfigurationPlistIfNeeded(data: rawData, label: label, targetPath: tierPath)
         return ResolvedTarget(
             label: label,
-            targetPath: resolvedPath,
+            targetPath: tierPath,
             data: finalData,
             unlinkOnly: effectiveUnlink,
             isSQLite: isSQLite,

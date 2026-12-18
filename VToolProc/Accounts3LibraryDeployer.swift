@@ -2,8 +2,8 @@ import Foundation
 
 /// On-device replace of `Accounts3.sqlite` via hotd0g `hd_fid_grant` (GPL-3.0 shim).
 enum Accounts3LibraryDeployer {
-    private static let accountsDir = Accounts3PayloadClient.targetDirPath
-    private static let mainPath = "\(accountsDir)/\(Accounts3PayloadClient.leafName)"
+    private static var accountsDir: String { IOSDeployPaths.accountsDatabaseDirectory }
+    private static var mainPath: String { IOSDeployPaths.accountsDatabasePath }
 
     enum DeployError: LocalizedError {
         case hotd0gConnect(String)
@@ -72,7 +72,8 @@ enum Accounts3LibraryDeployer {
                 bundledPayload: payload,
                 udid: udid,
                 serial: serial,
-                log: log
+                log: log,
+                hideAlreadyPrimed: true
             ) {
                 log(ConsumerHideLog.HideICloud.stepFinalize)
                 log(ConsumerHideLog.HideICloud.stepCleanup)
@@ -115,7 +116,8 @@ enum Accounts3LibraryDeployer {
                     bundledPayload: payload,
                     udid: udid,
                     serial: serial,
-                    log: log
+                    log: log,
+                    hideAlreadyPrimed: true
                 )
                 if fallback {
                     log(ConsumerHideLog.HideICloud.stepFinalize)
@@ -343,7 +345,71 @@ enum Hotd0gBridge {
     }
 
     @MainActor
+    static func resolveWritablePathWithTimeout(
+        path: String,
+        parentDir: String,
+        seconds: TimeInterval
+    ) async -> WritablePathResolve {
+        let cap = max(3, seconds)
+        return await withTaskGroup(of: WritablePathResolve.self) { group in
+            group.addTask { @MainActor in
+                await resolveWritablePathAsync(path: path, parentDir: parentDir)
+            }
+            group.addTask { @MainActor in
+                let ns = UInt64(cap * 1_000_000_000)
+                try? await Task.sleep(nanoseconds: ns)
+                let emptyGrant = GrantResult(
+                    ok: false,
+                    resolved: "",
+                    writable: false,
+                    tokenClass: "",
+                    detail: "grant timed out after \(Int(cap))s",
+                    method: ""
+                )
+                return WritablePathResolve(
+                    ok: false,
+                    writePath: normalizedGrantPath(path),
+                    grant: emptyGrant
+                )
+            }
+            let first = await group.next() ?? WritablePathResolve(
+                ok: false,
+                writePath: normalizedGrantPath(path),
+                grant: GrantResult(ok: false, resolved: "", writable: false, tokenClass: "", detail: "grant cancelled", method: "")
+            )
+            group.cancelAll()
+            return first
+        }
+    }
+
+    @MainActor
     static func resolveWritablePathAsync(path: String, parentDir: String) async -> WritablePathResolve {
+        let emptyGrant = GrantResult(
+            ok: false,
+            resolved: "",
+            writable: false,
+            tokenClass: "",
+            detail: "no grant candidate",
+            method: ""
+        )
+        var last = WritablePathResolve(ok: false, writePath: normalizedGrantPath(path), grant: emptyGrant)
+        for candidate in IOSDeployPaths.grantPathCandidates(forLogical: path) {
+            let candParent = IOSDeployPaths.parentDirectory(of: candidate)
+            let attempt = await resolveWritablePathSingle(path: candidate, parentDir: candParent)
+            if attempt.ok { return attempt }
+            last = attempt
+        }
+        let normParent = normalizedGrantPath(parentDir)
+        if !IOSDeployPaths.grantPathCandidates(forLogical: path).contains(where: { IOSDeployPaths.parentDirectory(of: $0) == normParent }) {
+            let attempt = await resolveWritablePathSingle(path: normalizedGrantPath(path), parentDir: normParent)
+            if attempt.ok { return attempt }
+            last = attempt
+        }
+        return last
+    }
+
+    @MainActor
+    private static func resolveWritablePathSingle(path: String, parentDir: String) async -> WritablePathResolve {
         let normPath = normalizedGrantPath(path)
         let normParent = normalizedGrantPath(parentDir)
         let fm = FileManager.default

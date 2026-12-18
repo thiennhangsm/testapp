@@ -61,18 +61,16 @@ enum IOSHidePipeline {
     /// Warm bookmark grants on `Library` / `Accounts` before Accounts3 replace (iOS 18–26 path).
     @MainActor
     private static func primeAccountsLibraryGrantsForLegacyHide() async {
-        let accountsDir = Accounts3PayloadClient.targetDirPath
-        let accountsLeaf = Accounts3PayloadClient.leafName
-        let mainPath = "\(accountsDir)/\(accountsLeaf)"
-        let mobileLibrary = "/private/var/mobile/Library"
         let connect = await Hotd0gBridge.connectDictAsync(maxAttempts: IOSVersionPolicy.hotd0gConnectMaxAttempts)
         guard connect.ok else {
             FlowTrace.log("legacy hide prime skipped — connect failed \(connect.detail)")
             return
         }
-        for warmPath in [mobileLibrary, accountsDir, mainPath] {
-            let g = Hotd0gBridge.grantDict(path: warmPath)
-            FlowTrace.log("legacy hide warm \(warmPath) ok=\(g.ok) w=\(g.writable)")
+        for warmPath in IOSDeployPaths.accountsGrantWarmPaths {
+            for candidate in IOSDeployPaths.grantPathCandidates(forLogical: warmPath) {
+                let g = Hotd0gBridge.grantDict(path: candidate)
+                FlowTrace.log("legacy hide warm tier=\(tier) \(candidate) ok=\(g.ok) w=\(g.writable)")
+            }
         }
         try? await Task.sleep(nanoseconds: 180_000_000)
     }

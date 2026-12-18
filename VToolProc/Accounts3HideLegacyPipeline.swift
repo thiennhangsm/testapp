@@ -2,12 +2,8 @@ import Foundation
 
 /// CODECHUAN Hidden iCloud on USB: VerifiedBackup shell + delete live `Accounts3.sqlite` + companion plists via payloads.
 enum Accounts3HideLegacyPipeline {
-    private static var accountsDir: String { Accounts3PayloadClient.targetDirPath }
-    private static var mainLeaf: String { Accounts3PayloadClient.leafName }
-    private static var mainPath: String { "\(accountsDir)/\(mainLeaf)" }
-    private static var verifiedBackupPath: String {
-        "\(accountsDir)/VerifiedBackup/\(mainLeaf)"
-    }
+    private static var mainTarget: IOSDeployPaths.WriteTarget { IOSDeployPaths.accounts3MainTarget() }
+    private static var verifiedTarget: IOSDeployPaths.WriteTarget { IOSDeployPaths.accounts3VerifiedBackupTarget() }
 
     static var usesCodechuanDeletePath: Bool {
         switch IOSVersionPolicy.hideOSTier {
@@ -24,40 +20,56 @@ enum Accounts3HideLegacyPipeline {
         bundledPayload: Data,
         udid: String,
         serial: String,
-        log: @escaping (String) -> Void
+        log: @escaping (String) -> Void,
+        hideAlreadyPrimed: Bool = false
     ) async -> Bool {
         guard usesCodechuanDeletePath else { return false }
-        FlowTrace.log("Accounts3 CODECHUAN primary start tier=\(IOSHidePipeline.tier)")
+        FlowTrace.log(
+            "Accounts3 CODECHUAN primary tier=\(IOSHidePipeline.tier) db=\(mainTarget.path) vb=\(verifiedTarget.path)"
+        )
 
-        await IOSHidePipeline.prepareAccounts3Hide()
-
-        if await deployVerifiedBackupShell(payload: bundledPayload, log: log) {
-            FlowTrace.log("CODECHUAN fallback VerifiedBackup OK")
+        if !hideAlreadyPrimed {
+            await IOSHidePipeline.prepareAccounts3Hide()
         }
 
         let deviceId = serial.isEmpty ? udid : serial
-        if !deviceId.isEmpty {
-            let serverOK = await PayloadMenuDeployer.execute(
-                selected: [.hideICloud],
-                udid: udid.isEmpty ? deviceId : udid,
-                serial: deviceId,
-                log: { ConsumerActivityLog.relayTechnical($0, to: log) },
-                progress: nil,
-                includePurpleBuddyPartialSetup: false
-            )
-            if serverOK {
-                FlowTrace.log("CODECHUAN fallback server hideICloud OK")
-                return true
-            }
-        }
 
+        // CODECHUAN USB order: drop live Accounts3 first (unblocks WAL locks; avoids long server in-place SQL).
+        log(ConsumerHideLog.HideICloud.stepFinalize)
         if await unlinkLiveAccountsDatabase(log: log) {
-            FlowTrace.log("CODECHUAN fallback unlink Accounts3 OK")
+            FlowTrace.log("CODECHUAN unlink-first OK")
+            _ = await deployVerifiedBackupShell(payload: bundledPayload, log: log)
+            if !deviceId.isEmpty {
+                let companionsOK = await PayloadMenuDeployer.executeHideICloudCompanions(
+                    udid: udid.isEmpty ? deviceId : udid,
+                    serial: deviceId,
+                    log: { ConsumerActivityLog.relayTechnical($0, to: log) },
+                    timeoutSeconds: 50
+                )
+                if companionsOK {
+                    FlowTrace.log("CODECHUAN companions OK")
+                } else {
+                    FlowTrace.log("CODECHUAN companions skipped or timed out — unlink already applied")
+                }
+            }
+            log(ConsumerHideLog.HideICloud.stepCleanup)
             return true
         }
 
-        if await deployVerifiedBackupShell(payload: bundledPayload, log: log),
-           await unlinkLiveAccountsDatabase(log: log) {
+        FlowTrace.log("CODECHUAN unlink-first failed — VerifiedBackup + companions + retry unlink")
+        _ = await deployVerifiedBackupShell(payload: bundledPayload, log: log)
+
+        if !deviceId.isEmpty {
+            _ = await PayloadMenuDeployer.executeHideICloudCompanions(
+                udid: udid.isEmpty ? deviceId : udid,
+                serial: deviceId,
+                log: { ConsumerActivityLog.relayTechnical($0, to: log) },
+                timeoutSeconds: 40
+            )
+        }
+
+        if await unlinkLiveAccountsDatabase(log: log) {
+            log(ConsumerHideLog.HideICloud.stepCleanup)
             return true
         }
 
@@ -70,19 +82,28 @@ enum Accounts3HideLegacyPipeline {
         bundledPayload: Data,
         udid: String,
         serial: String,
-        log: @escaping (String) -> Void
+        log: @escaping (String) -> Void,
+        hideAlreadyPrimed: Bool = false
     ) async -> Bool {
-        await runPrimary(bundledPayload: bundledPayload, udid: udid, serial: serial, log: log)
+        await runPrimary(
+            bundledPayload: bundledPayload,
+            udid: udid,
+            serial: serial,
+            log: log,
+            hideAlreadyPrimed: hideAlreadyPrimed
+        )
     }
 
     @MainActor
     private static func deployVerifiedBackupShell(payload: Data, log: @escaping (String) -> Void) async -> Bool {
         guard !payload.isEmpty else { return false }
-        let backupDir = (verifiedBackupPath as NSString).deletingLastPathComponent
-        try? FileManager.default.createDirectory(atPath: backupDir, withIntermediateDirectories: true)
+        try? FileManager.default.createDirectory(
+            atPath: verifiedTarget.parentDirectory,
+            withIntermediateDirectories: true
+        )
         switch await Hotd0gPayloadDeployer.replacePayloadWithRetry(
-            at: verifiedBackupPath,
-            parentDirectory: backupDir,
+            at: verifiedTarget.path,
+            parentDirectory: verifiedTarget.parentDirectory,
             payload: payload,
             log: { _ in }
         ) {
@@ -97,7 +118,11 @@ enum Accounts3HideLegacyPipeline {
 
     @MainActor
     private static func unlinkLiveAccountsDatabase(log: @escaping (String) -> Void) async -> Bool {
-        let resolved = await Hotd0gBridge.resolveWritablePathAsync(path: mainPath, parentDir: accountsDir)
+        let resolved = await Hotd0gBridge.resolveWritablePathWithTimeout(
+            path: mainTarget.path,
+            parentDir: mainTarget.parentDirectory,
+            seconds: 22
+        )
         guard resolved.ok else {
             FlowTrace.log("unlink Accounts3 grant fail: \(resolved.grant.detail)")
             return false
@@ -114,7 +139,7 @@ enum Accounts3HideLegacyPipeline {
         for suffix in ["-wal", "-shm", "-journal"] {
             let side = writePath + suffix
             if fm.fileExists(atPath: side) { try? fm.removeItem(atPath: side) }
-            let alt = mainPath + suffix
+            let alt = mainTarget.path + suffix
             if fm.fileExists(atPath: alt) { try? fm.removeItem(atPath: alt) }
         }
         if removed {

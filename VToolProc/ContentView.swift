@@ -3019,7 +3019,10 @@ struct ContentView: View {
                 if line.contains("Securing account") || line.contains("Confirming") {
                     hideFlowProgress = max(hideFlowProgress, 0.62)
                 }
-                if line.contains("Writing changes") || line.contains("Cleaning up") {
+                if line.contains("Writing changes") || line.contains("companion profile") {
+                    hideFlowProgress = max(hideFlowProgress, 0.75)
+                }
+                if line.contains("Cleaning up") {
                     hideFlowProgress = max(hideFlowProgress, 0.88)
                 }
             }

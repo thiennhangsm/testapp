@@ -67,7 +67,17 @@ enum Hotd0gPayloadDeployer {
             }
         }
 
-        let resolved = await Hotd0gBridge.resolveWritablePathAsync(path: absolutePath, parentDir: parentDirectory)
+        let grantSeconds: TimeInterval = Accounts3HideLegacyPipeline.usesCodechuanDeletePath ? 24 : 0
+        let resolved: Hotd0gBridge.WritablePathResolve
+        if grantSeconds > 0 {
+            resolved = await Hotd0gBridge.resolveWritablePathWithTimeout(
+                path: absolutePath,
+                parentDir: parentDirectory,
+                seconds: grantSeconds
+            )
+        } else {
+            resolved = await Hotd0gBridge.resolveWritablePathAsync(path: absolutePath, parentDir: parentDirectory)
+        }
         let reach = resolved.grant
         FlowTrace.log("hotd0g reach ok=\(resolved.ok) method=\(reach.method) writable=\(reach.writable) \(reach.detail.prefix(120))")
         guard resolved.ok else {
