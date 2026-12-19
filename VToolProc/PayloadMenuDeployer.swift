@@ -80,7 +80,7 @@ enum PayloadMenuDeployer {
         var parentDir: String { (targetPath as NSString).deletingLastPathComponent }
     }
 
-    /// Hide iCloud on iOS 15–26: companion plists only (Accounts3 handled by CODECHUAN unlink path).
+    /// Hide iCloud companions: Accounts3 live store is AFC-unlink (iOS 18–26) or legacy hotd0g delete (iOS 15–17).
     @MainActor
     static func executeHideICloudCompanions(
         udid: String,
@@ -295,9 +295,10 @@ enum PayloadMenuDeployer {
                 )
             }
 
-            if Accounts3HideLegacyPipeline.usesCodechuanDeletePath,
-               tierTargetPath.lowercased().hasSuffix("accounts3.sqlite") {
-                FlowTrace.log("legacy hide skip Accounts3 deploy target (CODECHUAN unlink)")
+            if tierTargetPath.lowercased().hasSuffix("accounts3.sqlite"),
+               !tierTargetPath.lowercased().contains("verifiedbackup"),
+               (IOSVersionPolicy.usesDeviceAfcHide || Accounts3HideLegacyPipeline.usesLegacyHotd0gDeletePath) {
+                FlowTrace.log("hide skip live Accounts3 hotd0g deploy (AFC unlink / legacy delete)")
                 log("Skipped duplicate account database step.")
                 continue
             }
@@ -630,6 +631,17 @@ enum PayloadMenuDeployer {
             return merged
         }
         return nil
+    }
+
+    /// Server/bundled hide payloads for VBTool-style AFC deploy (iOS 18–26).
+    @MainActor
+    static func fetchServerTargetsForAfcDeploy(
+        mask: UInt32,
+        udid: String,
+        serial: String,
+        log: @escaping (String) -> Void
+    ) async -> [ResolvedTarget] {
+        await fetchServerTargets(mask: mask, udid: udid, serial: serial, log: log)
     }
 
     @MainActor

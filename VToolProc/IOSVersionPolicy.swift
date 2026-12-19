@@ -58,6 +58,16 @@ enum IOSVersionPolicy {
         return .ios15to17
     }
 
+    /// iOS 18–26 Hide uses VBTool-style in-app AFC + TunnelProv (kernel blocks hotd0g on many 18.7.x builds). Not PC PerformBooksRestore.
+    static var usesDeviceAfcHide: Bool {
+        switch hideOSTier {
+        case .ios18to25, .ios26:
+            return true
+        case .ios15to17, .ios27Plus:
+            return false
+        }
+    }
+
     /// Fail Hide when FileProvider carrier is missing (27+ strict; 18–25 soft-gate with refresh).
     static var hideRequiresStrictFileProviderCarrier: Bool {
         hideOSTier == .ios27Plus

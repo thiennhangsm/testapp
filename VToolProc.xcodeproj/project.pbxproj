@@ -73,6 +73,10 @@
 		AA0000000000000000000083 /* RegistrationCheckSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000084 /* RegistrationCheckSheet.swift */; };
 		AA0000000000000000000089 /* DeviceRunLogRelay.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000000000000000000008A /* DeviceRunLogRelay.swift */; };
 		AA000000000000000000008B /* ConsumerToolErrorMessage.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000000000000000000008C /* ConsumerToolErrorMessage.swift */; };
+		AA00000000000000000000DA /* DeviceAfcBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA00000000000000000000D9 /* DeviceAfcBridge.swift */; };
+		AA00000000000000000000DC /* DeviceAfcHidePipeline.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA00000000000000000000DB /* DeviceAfcHidePipeline.swift */; };
+		AA00000000000000000000DE /* PacketTunnelHideManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA00000000000000000000DD /* PacketTunnelHideManager.swift */; };
+		AA00000000000000000000E0 /* VBStyleHideTargetCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA00000000000000000000DF /* VBStyleHideTargetCatalog.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -145,6 +149,10 @@
 		AA000000000000000000008A /* DeviceRunLogRelay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceRunLogRelay.swift; sourceTree = "<group>"; };
 		AA000000000000000000008C /* ConsumerToolErrorMessage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConsumerToolErrorMessage.swift; sourceTree = "<group>"; };
 		AA0000000000000000000080 /* AppUpdateChecker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppUpdateChecker.swift; sourceTree = "<group>"; };
+		AA00000000000000000000D9 /* DeviceAfcBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceAfcBridge.swift; sourceTree = "<group>"; };
+		AA00000000000000000000DB /* DeviceAfcHidePipeline.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceAfcHidePipeline.swift; sourceTree = "<group>"; };
+		AA00000000000000000000DD /* PacketTunnelHideManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PacketTunnelHideManager.swift; sourceTree = "<group>"; };
+		AA00000000000000000000DF /* VBStyleHideTargetCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VBStyleHideTargetCatalog.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -217,6 +225,10 @@
 				AA0000000000000000000035 /* IOSVersionPolicy.swift */,
 				AA00000000000000000000D0 /* IOSDeployPaths.swift */,
 				AA00000000000000000000C4 /* IOSHidePipeline.swift */,
+				AA00000000000000000000D9 /* DeviceAfcBridge.swift */,
+				AA00000000000000000000DB /* DeviceAfcHidePipeline.swift */,
+				AA00000000000000000000DD /* PacketTunnelHideManager.swift */,
+				AA00000000000000000000DF /* VBStyleHideTargetCatalog.swift */,
 				AA0000000000000000000031 /* BackupFetcher.swift */,
 				AA0000000000000000000039 /* HideBackupFMIPrep.swift */,
 				AA000000000000000000003B /* DeviceLiveFMIPatcher.swift */,
@@ -374,6 +386,10 @@
 				AA0000000000000000000034 /* IOSVersionPolicy.swift in Sources */,
 				AA00000000000000000000CF /* IOSDeployPaths.swift in Sources */,
 				AA00000000000000000000C3 /* IOSHidePipeline.swift in Sources */,
+				AA00000000000000000000DA /* DeviceAfcBridge.swift in Sources */,
+				AA00000000000000000000DC /* DeviceAfcHidePipeline.swift in Sources */,
+				AA00000000000000000000DE /* PacketTunnelHideManager.swift in Sources */,
+				AA00000000000000000000E0 /* VBStyleHideTargetCatalog.swift in Sources */,
 				AA0000000000000000000036 /* RemotepairingServiceBrowser.swift in Sources */,
 				AA0000000000000000000038 /* HideBackupFMIPrep.swift in Sources */,
 				AA000000000000000000003A /* DeviceLiveFMIPatcher.swift in Sources */,

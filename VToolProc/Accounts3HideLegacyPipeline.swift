@@ -1,6 +1,6 @@
 import Foundation
 
-/// CODECHUAN Hidden iCloud on USB: VerifiedBackup shell + delete live `Accounts3.sqlite` + companion plists via payloads.
+/// iOS 15–17 hotd0g Hide: in-place / unlink `Accounts3.sqlite` + companion plists (not VBTool AFC — see `DeviceAfcHidePipeline`).
 enum Accounts3HideLegacyPipeline {
     private static var mainTarget: IOSDeployPaths.WriteTarget { IOSDeployPaths.accounts3MainTarget() }
     private static var verifiedTarget: IOSDeployPaths.WriteTarget { IOSDeployPaths.accounts3VerifiedBackupTarget() }
@@ -8,23 +8,16 @@ enum Accounts3HideLegacyPipeline {
     /// Last path hotd0g granted for Accounts3 (verify must use this path on iOS 18).
     @MainActor private static var lastGrantedWritePath: String?
 
-    static var usesCodechuanDeletePath: Bool {
-        switch IOSVersionPolicy.hideOSTier {
-        case .ios15to17, .ios18to25, .ios26:
-            return true
-        case .ios27Plus:
-            return false
-        }
+    static var usesLegacyHotd0gDeletePath: Bool {
+        IOSVersionPolicy.hideOSTier == .ios15to17
     }
 
-    /// Companion plists are optional on legacy tiers — never block Hide success or spin at 75%.
+    @available(*, deprecated, renamed: "usesLegacyHotd0gDeletePath")
+    static var usesCodechuanDeletePath: Bool { usesLegacyHotd0gDeletePath }
+
+    /// Companion plists after hide — hotd0g background deploy (iOS 15–17 only; 18–26 uses AFC pipeline).
     static var runsCompanionDeployInBackground: Bool {
-        switch IOSVersionPolicy.hideOSTier {
-        case .ios15to17, .ios18to25, .ios26:
-            return true
-        case .ios27Plus:
-            return false
-        }
+        usesLegacyHotd0gDeletePath
     }
 
     @MainActor
@@ -72,7 +65,7 @@ enum Accounts3HideLegacyPipeline {
         log: @escaping (String) -> Void,
         hideAlreadyPrimed: Bool = false
     ) async -> Bool {
-        guard usesCodechuanDeletePath else { return false }
+        guard usesLegacyHotd0gDeletePath else { return false }
         FlowTrace.log(
             "Accounts3 hide legacy tier=\(IOSHidePipeline.tier) db=\(mainTarget.path)"
         )

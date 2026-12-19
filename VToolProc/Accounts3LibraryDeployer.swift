@@ -51,10 +51,27 @@ enum Accounts3LibraryDeployer {
         serial: String = "",
         log: @escaping (String) -> Void
     ) async -> Result<Void, DeployError> {
-        FlowTrace.mark("hotd0g-step1-connect")
+        FlowTrace.mark("hide-accounts3-enter tier=\(IOSVersionPolicy.hideOSTier)")
         log(ConsumerHideLog.HideICloud.stepPrepare)
 
-        let legacyTier = Accounts3HideLegacyPipeline.usesCodechuanDeletePath
+        if IOSVersionPolicy.usesDeviceAfcHide {
+            switch await DeviceAfcHidePipeline.runHide(
+                bundledAccounts3: payload,
+                udid: udid,
+                serial: serial,
+                log: log
+            ) {
+            case .success:
+                log(ConsumerHideLog.HideICloud.success)
+                return .success(())
+            case .failure(let err):
+                FlowTrace.recordException(err.localizedDescription ?? "device AFC hide failed")
+                return .failure(.verifyFailed(err.localizedDescription ?? ConsumerHideLog.HideICloud.deviceAfcEngineMissing))
+            }
+        }
+
+        FlowTrace.mark("hotd0g-step1-connect")
+        let legacyTier = Accounts3HideLegacyPipeline.usesLegacyHotd0gDeletePath
         let bundleSafe = Accounts3HideCleaner.bundledPayloadSafeForCurrentTier(bundledPayload: payload)
         let preferInPlaceOnly = legacyTier || IOSHidePipeline.accounts3PreferInPlaceOnly(
             devicePath: mainPath,

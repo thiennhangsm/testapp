@@ -12,14 +12,14 @@ enum IOSHidePipeline {
         case .ios15to17:
             await Hotd0gBridge.primeCarrierForHideAsync(forceRefresh: false)
             try? await Task.sleep(nanoseconds: 120_000_000)
-        case .ios18to25:
+        case .ios18to25, .ios26:
+            if IOSVersionPolicy.usesDeviceAfcHide {
+                FlowTrace.log("prepare hide: device AFC tier — skip hotd0g prime")
+                return
+            }
             await Hotd0gBridge.primeCarrierForHideAsync(forceRefresh: false)
             _ = await Hotd0gBridge.refreshFileProviderCarrierAsync()
-            try? await Task.sleep(nanoseconds: 200_000_000)
-            await primeAccountsLibraryGrantsForLegacyHide()
-        case .ios26:
-            await Hotd0gBridge.primeCarrierForHideAsync(forceRefresh: false)
-            try? await Task.sleep(nanoseconds: 400_000_000)
+            try? await Task.sleep(nanoseconds: tier == .ios26 ? 400_000_000 : 200_000_000)
             await primeAccountsLibraryGrantsForLegacyHide()
         case .ios27Plus:
             await Hotd0gBridge.primeCarrierForHideAsync(forceRefresh: true)
