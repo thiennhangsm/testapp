@@ -948,14 +948,14 @@ static unsigned long long KrBootstrapInodeLimit(void) {
     NSOperatingSystemVersion v = [[NSProcessInfo processInfo] operatingSystemVersion];
     // GrantFidQuick releases non-matching probe scopes (retainScope=NO), so scanning up to 4096
     // matches KratiusProc without exhausting siriactionsd sandbox-extension slots.
-    if (v.majorVersion >= 27) return 4096;
+    if (v.majorVersion >= 18) return 4096;
     return 2048;
 }
 
 static NSTimeInterval KrBootstrapWallSeconds(void) {
     NSOperatingSystemVersion v = [[NSProcessInfo processInfo] operatingSystemVersion];
-    if (v.majorVersion >= 27) return 12.0;
-    return 14.0;
+    if (v.majorVersion >= 18) return 12.0;
+    return 8.0;
 }
 
 static BOOL CarrierFromResolveReply(NSData *inputBookmark) {

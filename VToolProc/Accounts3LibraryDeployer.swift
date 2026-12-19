@@ -95,6 +95,8 @@ extension Hotd0gBridge {
 }
 
 enum Hotd0gBridge {
+    private static let hotd0gQueue = DispatchQueue(label: "com.vtool.hotd0g.serial", qos: .userInitiated)
+
     struct ConnectResult {
         let ok: Bool
         let detail: String
@@ -119,7 +121,6 @@ enum Hotd0gBridge {
         let detail: String
     }
 
-    @MainActor
     static func ensureFileProviderCarrier() -> CarrierResult {
         let raw = hd_kr_ensure_fp_carrier() as? [String: Any] ?? [:]
         let ok = (raw["ok"] as? Bool) ?? false
@@ -130,17 +131,18 @@ enum Hotd0gBridge {
         return CarrierResult(ok: ok, detail: err.isEmpty ? "carrier unavailable" : err)
     }
 
-    @MainActor
     static func warmFileProviderCarrier() {
         _ = ensureFileProviderCarrier()
     }
 
-    @MainActor
     static func ensureFileProviderCarrierAsync() async -> CarrierResult {
-        ensureFileProviderCarrier()
+        await withCheckedContinuation { cont in
+            hotd0gQueue.async {
+                cont.resume(returning: ensureFileProviderCarrier())
+            }
+        }
     }
 
-    @MainActor
     static func refreshFileProviderCarrier() -> CarrierResult {
         let raw = hd_kr_refresh_fp_carrier() as? [String: Any] ?? [:]
         let ok = (raw["ok"] as? Bool) ?? false
@@ -151,13 +153,15 @@ enum Hotd0gBridge {
         return CarrierResult(ok: ok, detail: err.isEmpty ? "carrier unavailable" : err)
     }
 
-    @MainActor
     static func refreshFileProviderCarrierAsync() async -> CarrierResult {
-        refreshFileProviderCarrier()
+        await withCheckedContinuation { cont in
+            hotd0gQueue.async {
+                cont.resume(returning: refreshFileProviderCarrier())
+            }
+        }
     }
 
-    /// WQFiles-style prime: touch Documents (On My iPhone) then warm carrier — helps iOS 27.2–27.3.
-    @MainActor
+    /// WQFiles-style prime: touch Documents (On My iPhone) then warm carrier — helps iOS 18+ / 27.x.
     static func primeCarrierForHide() {
         let fm = FileManager.default
         if let docs = fm.urls(for: .documentDirectory, in: .userDomainMask).first {
@@ -167,20 +171,26 @@ enum Hotd0gBridge {
         _ = ensureFileProviderCarrier()
     }
 
-    @MainActor
     static func primeCarrierForHideAsync(forceRefresh: Bool = false) async {
-        primeCarrierForHide()
-        if forceRefresh {
-            _ = refreshFileProviderCarrier()
+        await withCheckedContinuation { (cont: CheckedContinuation<Void, Never>) in
+            hotd0gQueue.async {
+                primeCarrierForHide()
+                if forceRefresh {
+                    _ = refreshFileProviderCarrier()
+                }
+                cont.resume()
+            }
         }
     }
 
-    @MainActor
     static func connectDictAsync(maxAttempts: Int = 3) async -> ConnectResult {
-        connectDict(maxAttempts: maxAttempts)
+        await withCheckedContinuation { cont in
+            hotd0gQueue.async {
+                cont.resume(returning: connectDict(maxAttempts: maxAttempts))
+            }
+        }
     }
 
-    @MainActor
     static func connectDict(maxAttempts: Int = 3) -> ConnectResult {
         var last = ConnectResult(ok: false, detail: "?")
         let attempts = max(1, max(maxAttempts, IOSVersionPolicy.hotd0gConnectMaxAttempts))
@@ -217,8 +227,7 @@ enum Hotd0gBridge {
         grant.writable || Hotd0gBridge.statusDict(path: path).writable
     }
 
-    /// Matches KratiusProc `reachForWrite`: `@MainActor` bookmark steps -> fid= steps -> Photos traversal.
-    @MainActor
+    /// Runs on `hotd0gQueue` (via `reachForWriteAsync`) so blocking XPC / inode walk never trips Watchdog `0x8BADF00D`.
     static func reachForWrite(path: String, parentDir: String) -> GrantResult {
         let path = normalizedGrantPath(path)
         let parentDir = normalizedGrantPath(parentDir)
@@ -234,6 +243,14 @@ enum Hotd0gBridge {
             }
         }
 
+        if usesPhotosTraversal(path) {
+            let photos = photosGrant(path: path)
+            FlowTrace.log("hotd0g photos ok=\(photos.ok) \(photos.detail.prefix(80))")
+            if photos.ok, isWritableTarget(path, grant: photos) {
+                return photos
+            }
+        }
+
         for step in steps {
             let fid = fidGrant(path: step)
             FlowTrace.log("hotd0g fid \(step.split(separator: "/").last ?? "?") ok=\(fid.ok) w=\(fid.writable) \(fid.detail.prefix(80))")
@@ -243,14 +260,6 @@ enum Hotd0gBridge {
             if step == parentDir, fid.ok, isWritableTarget(parentDir, grant: fid) {
                 let fileFid = fidGrant(path: path)
                 if fileFid.ok, isWritableTarget(path, grant: fileFid) { return fileFid }
-            }
-        }
-
-        if usesPhotosTraversal(path) {
-            let photos = photosGrant(path: path)
-            FlowTrace.log("hotd0g photos ok=\(photos.ok) \(photos.detail.prefix(80))")
-            if photos.ok, isWritableTarget(path, grant: photos) {
-                return photos
             }
         }
 
@@ -267,7 +276,6 @@ enum Hotd0gBridge {
         let grant: GrantResult
     }
 
-    @MainActor
     static func resolveWritablePathWithTimeout(
         path: String,
         parentDir: String,
@@ -276,11 +284,10 @@ enum Hotd0gBridge {
         await resolveWritablePathAsync(path: path, parentDir: parentDir)
     }
 
-    @MainActor
     static func resolveWritablePathAsync(path: String, parentDir: String) async -> WritablePathResolve {
         let normPath = normalizedGrantPath(path)
         let normParent = normalizedGrantPath(parentDir)
-        let reach = reachForWrite(path: normPath, parentDir: normParent)
+        let reach = await reachForWriteAsync(path: normPath, parentDir: normParent)
         let writePath = reach.resolved.isEmpty ? normPath : reach.resolved
         if reach.ok, isWritableTarget(normPath, grant: reach) {
             return WritablePathResolve(ok: true, writePath: writePath, grant: reach)
@@ -300,14 +307,20 @@ enum Hotd0gBridge {
         }
     }
 
-    @MainActor
     static func reachForWriteAsync(path: String, parentDir: String) async -> GrantResult {
-        reachForWrite(path: path, parentDir: parentDir)
+        await withCheckedContinuation { cont in
+            hotd0gQueue.async {
+                cont.resume(returning: reachForWrite(path: path, parentDir: parentDir))
+            }
+        }
     }
 
-    @MainActor
     static func grantDictAsync(path: String) async -> GrantResult {
-        grantDict(path: path)
+        await withCheckedContinuation { cont in
+            hotd0gQueue.async {
+                cont.resume(returning: grantDict(path: path))
+            }
+        }
     }
 
     static func grantDict(path: String) -> GrantResult {
