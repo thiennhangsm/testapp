@@ -1,5 +1,6 @@
 #ifndef MINIMUXER_BRIDGE_H
 #define MINIMUXER_BRIDGE_H
+#include <stddef.h>
 #include <stdint.h>
 #ifdef __cplusplus
 extern "C" {

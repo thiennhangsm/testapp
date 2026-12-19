@@ -4,6 +4,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
+/* Declarations duplicated in Minimuxer/minimuxer.h — include one header only (via VToolBridging.h). */
+
 #ifdef __cplusplus
 extern "C" {
 #endif

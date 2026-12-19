@@ -49,7 +49,7 @@ enum DeviceAfcBridge {
                     return MinimuxerBridge.deviceAfcWriteFile(path: pathPtr, bytes: nil, length: 0) == 0
                 }
                 guard let base else { return false }
-                return MinimuxerBridge.deviceAfcWriteFile(path: pathPtr, bytes: base, length: raw.count) == 0
+                return MinimuxerBridge.deviceAfcWriteFile(path: pathPtr, bytes: base, length: UInt(raw.count)) == 0
             }
         }
         if !ok {

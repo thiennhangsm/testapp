@@ -92,7 +92,7 @@ pub const RP_PAIRABLE_HOST_PENDING: i32 = 12;
 /// Loopback RPPairing client pairing needs a 6-digit PIN from the user.
 pub const RP_PIN_REQUIRED: i32 = 13;
 
-fn format_idevice_error(e: &IdeviceError) -> String {
+pub(crate) fn format_idevice_error(e: &IdeviceError) -> String {
     match e {
         IdeviceError::Socket(io) => {
             let kind = io.kind();
@@ -338,7 +338,7 @@ static RUNTIME: Lazy<Runtime> = Lazy::new(|| {
         .expect("failed to build tokio runtime")
 });
 
-fn set_last_error(msg: impl Into<String>) {
+pub(crate) fn set_last_error(msg: impl Into<String>) {
     if let Ok(mut g) = LAST_ERROR.lock() {
         *g = msg.into();
     }

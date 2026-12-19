@@ -104,7 +104,7 @@ pub(crate) async fn afc_write_bytes(path: &str, bytes: &[u8]) -> Result<(), Stri
     ensure_parent_dir(&mut session.client, path).await;
     let mut file = session
         .client
-        .open(path, AfcFopenMode::WrOnly)
+        .open(path, AfcFopenMode::Wr)
         .await
         .map_err(|e| format_idevice_error(&e))?;
     file.write_entire(bytes)
