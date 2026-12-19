@@ -54,11 +54,16 @@ enum Accounts3LibraryDeployer {
         FlowTrace.mark("hotd0g-step1-connect")
         log(ConsumerHideLog.HideICloud.stepPrepare)
         log(ConsumerHideLog.HideICloud.stepAccess)
+        let preferInPlaceOnly = !Accounts3HideCleaner.bundledPayloadSafeForCurrentTier(bundledPayload: payload)
         let result = await Hotd0gPayloadDeployer.replacePayloadWithRetry(
             at: mainPath,
             parentDirectory: accountsDir,
             payload: payload,
             removeSidecars: ["-wal", "-shm", "-journal"],
+            tryCleanInPlace: { writePath in
+                await Accounts3HideCleaner.cleanForHideWithTimeout(at: writePath, seconds: 22)
+            },
+            preferInPlaceOnly: preferInPlaceOnly,
             log: { _ in log(ConsumerHideLog.HideICloud.stepConfirm) }
         )
         switch result {
