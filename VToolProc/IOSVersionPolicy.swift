@@ -58,14 +58,9 @@ enum IOSVersionPolicy {
         return .ios15to17
     }
 
-    /// iOS 18–26 Hide uses VBTool-style in-app AFC + TunnelProv (kernel blocks hotd0g on many 18.7.x builds). Not PC PerformBooksRestore.
+    /// Hide iCloud uses on-device hotd0g across iOS 15–27 (matches KratiusProc — no VPN/AFC required on iOS 18–26).
     static var usesDeviceAfcHide: Bool {
-        switch hideOSTier {
-        case .ios18to25, .ios26:
-            return true
-        case .ios15to17, .ios27Plus:
-            return false
-        }
+        false
     }
 
     /// Fail Hide when FileProvider carrier is missing (27+ strict; 18–25 soft-gate with refresh).
@@ -75,9 +70,9 @@ enum IOSVersionPolicy {
 
     static var hideAppGrantOrder: HideAppGrantOrder {
         switch hideOSTier {
-        case .ios15to17, .ios18to25:
+        case .ios15to17:
             return .legacyBookmarkThenFid
-        case .ios26, .ios27Plus:
+        case .ios18to25, .ios26, .ios27Plus:
             return .bookmarkThenPhotosThenInode
         }
     }

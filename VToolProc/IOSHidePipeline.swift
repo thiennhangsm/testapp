@@ -91,13 +91,11 @@ enum IOSHidePipeline {
         let exists = FileManager.default.fileExists(atPath: devicePath)
         guard exists else { return false }
         switch tier {
-        case .ios15to17, .ios18to25:
+        case .ios15to17:
             return true
-        case .ios26, .ios27Plus:
-            return !Accounts3HideCleaner.bundledMatchesOnDeviceSchema(
-                devicePath: devicePath,
-                bundledPayload: bundledPayload
-            )
+        case .ios18to25, .ios26, .ios27Plus:
+            // Try in-place clean first, and allow fallback to bundled Accounts3.sqlite replace (KratiusProc parity).
+            return false
         }
     }
 }
