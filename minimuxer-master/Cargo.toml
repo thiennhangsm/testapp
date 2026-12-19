@@ -6,6 +6,7 @@ edition = "2021"
 [dependencies]
 idevice = { version = "0.1.68", default-features = false, features = [
   "ring",
+  "afc",
   "mobilebackup2",
   "heartbeat",
   "tcp",

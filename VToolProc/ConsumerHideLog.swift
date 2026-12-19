@@ -55,15 +55,15 @@ enum ConsumerHideLog {
         static let stepAccess = "Requesting access…"
         static let stepConfirm = "Confirming access…"
         static let legacySecureAccount = "Securing account data on device…"
-        static let deviceAfcPreparing = "Preparing USB tunnel (VBTool-style AFC)…"
+        static let deviceAfcPreparing = "Preparing device AFC (CDTunnel / RSD)…"
         static let deviceAfcTunnelMissing =
-            "Hide on this iOS version needs TunnelProv in the app (same as VBTool 2.3). Rebuild IPA with PlugIns/TunnelProv.appex."
-        static let deviceAfcTunnelStarting = "Starting local USB tunnel…"
-        static let deviceAfcTunnelReady = "USB tunnel ready — writing via AFC…"
+            "Pairing not ready — use Settings → Developer → Pair with host (same as restore), then run Hide again."
+        static let deviceAfcTunnelStarting = "Opening AFC session…"
+        static let deviceAfcTunnelReady = "AFC ready — writing hide payloads…"
         static let deviceAfcTunnelStartFailed =
             "Could not start the on-device USB tunnel — plug into a charger/USB port, unlock, tap Trust if asked, then retry."
         static let deviceAfcEngineMissing =
-            "Device AFC module not linked yet — embed VBTool idevice FFI in this IPA (not Windows virlife)."
+            "Device AFC failed — reinstall IPA from CI after libminimuxer rebuild, or repair pairing (not Windows virlife)."
         static let deviceAfcRemovingLiveStore = "Removing live account database via AFC…"
         static let stepFinalize = "Writing changes…"
         static let stepCleanup = "Cleaning up temporary files…"

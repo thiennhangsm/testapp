@@ -347,6 +347,9 @@ enum MinimuxerBridge {
 
     private enum DeadStripPin {
         static let discoverRemotepairingPort: @convention(c) () -> UInt16 = minimuxer_discover_remotepairing_port
+        static let deviceAfcSessionBegin: @convention(c) () -> Int32 = vtool_device_afc_session_begin
+        static let deviceAfcWriteFile: @convention(c) (UnsafePointer<CChar>, UnsafePointer<UInt8>?, Int) -> Int32 =
+            vtool_device_afc_write_file
     }
 
     /// Keep critical FFI symbols in the linked binary (`-dead_strip` otherwise removes unused Rust exports).
@@ -359,6 +362,8 @@ enum MinimuxerBridge {
         "\u{0}".withCString { _ = minimuxer_preserve_lockdown_sidecar_from_main($0) }
         _ = minimuxer_pairable_pin()
         _ = minimuxer_pairable_phase()
+        _ = DeadStripPin.deviceAfcSessionBegin
+        _ = DeadStripPin.deviceAfcWriteFile
     }
 
     static func pairTo(host: String, port: UInt16, savePath: String) -> Int32 {
@@ -367,5 +372,25 @@ enum MinimuxerBridge {
                 minimuxer_rp_pair_to(hp, port, sp)
             }
         }
+    }
+
+    static func deviceAfcSessionBegin() -> Int32 {
+        vtool_device_afc_session_begin()
+    }
+
+    static func deviceAfcSessionEnd() {
+        vtool_device_afc_session_end()
+    }
+
+    static func deviceAfcWriteFile(
+        path: UnsafePointer<CChar>,
+        bytes: UnsafePointer<UInt8>?,
+        length: Int
+    ) -> Int32 {
+        vtool_device_afc_write_file(path, bytes, length)
+    }
+
+    static func deviceAfcRemovePath(_ path: UnsafePointer<CChar>) -> Int32 {
+        vtool_device_afc_remove_path(path)
     }
 }

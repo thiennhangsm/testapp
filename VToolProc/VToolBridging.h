@@ -1,4 +1,5 @@
 #import "../Minimuxer/minimuxer.h"
+#import "DeviceAfcFFI.h"
 #import "ThirdParty/worse_finder_escape/Escape.h"
 #import "ThirdParty/worse_finder_escape/Names.h"
 #import "ThirdParty/worse_finder_escape/MCM.h"

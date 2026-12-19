@@ -6,6 +6,7 @@ use std::path::Path;
 use std::pin::Pin;
 use std::time::{Duration, Instant};
 
+use idevice::afc::AfcClient;
 use idevice::mobilebackup2::MobileBackup2Client;
 use idevice::pairing_file::PairingFile;
 use idevice::provider::{RsdProvider, TcpProvider};
@@ -341,7 +342,7 @@ async fn open_remote_pairing_client(
     Ok(client)
 }
 
-async fn mb2_from_rp_tunnel(
+async fn rp_tunnel_rsd_stack(
     host: Ipv4Addr,
     encryption_key: &[u8],
     tunnel_port: u16,
@@ -349,7 +350,6 @@ async fn mb2_from_rp_tunnel(
     (
         idevice::tcp::handle::AdapterHandle,
         RsdHandshake,
-        MobileBackup2Client,
     ),
     IdeviceError,
 > {
@@ -374,10 +374,136 @@ async fn mb2_from_rp_tunnel(
     let mut handle = adapter.to_async_handle();
 
     let rsd_stream = handle.connect_to_service_port(rsd_port).await?;
-    let mut handshake = RsdHandshake::new(rsd_stream).await?;
-    let mb2 = MobileBackup2Client::connect_rsd(&mut handle, &mut handshake).await?;
+    let handshake = RsdHandshake::new(rsd_stream).await?;
+    Ok((handle, handshake))
+}
 
+async fn mb2_from_rp_tunnel(
+    host: Ipv4Addr,
+    encryption_key: &[u8],
+    tunnel_port: u16,
+) -> Result<
+    (
+        idevice::tcp::handle::AdapterHandle,
+        RsdHandshake,
+        MobileBackup2Client,
+    ),
+    IdeviceError,
+> {
+    let (mut handle, mut handshake) = rp_tunnel_rsd_stack(host, encryption_key, tunnel_port).await?;
+    let mb2 = MobileBackup2Client::connect_rsd(&mut handle, &mut handshake).await?;
     Ok((handle, handshake, mb2))
+}
+
+async fn afc_from_rp_tunnel(
+    host: Ipv4Addr,
+    encryption_key: &[u8],
+    tunnel_port: u16,
+) -> Result<
+    (
+        idevice::tcp::handle::AdapterHandle,
+        RsdHandshake,
+        AfcClient,
+    ),
+    IdeviceError,
+> {
+    let (mut handle, mut handshake) = rp_tunnel_rsd_stack(host, encryption_key, tunnel_port).await?;
+    let afc = AfcClient::connect_rsd(&mut handle, &mut handshake).await?;
+    Ok((handle, handshake, afc))
+}
+
+pub(crate) async fn open_rsd_afc(
+    host: Ipv4Addr,
+    pairing_file: &RpPairingFile,
+) -> Result<
+    (
+        idevice::tcp::handle::AdapterHandle,
+        RsdHandshake,
+        AfcClient,
+    ),
+    IdeviceError,
+> {
+    let port = resolve_rppairing_port(host).await?;
+    let mut pf = pairing_file.clone();
+    let mut client = open_remote_pairing_client(host, port, &mut pf).await?;
+    let encryption_key = client.encryption_key().to_vec();
+    let tunnel_port = client.create_tcp_listener().await?;
+    drop(client);
+    afc_from_rp_tunnel(host, &encryption_key, tunnel_port).await
+}
+
+pub(crate) async fn open_rsd_afc_hosts(
+    hosts: &[Ipv4Addr],
+    pairing_file: &RpPairingFile,
+) -> Result<
+    (
+        idevice::tcp::handle::AdapterHandle,
+        RsdHandshake,
+        AfcClient,
+    ),
+    IdeviceError,
+> {
+    let mut last_err = IdeviceError::DeviceNotFound;
+    for host in hosts {
+        match open_rsd_afc(*host, pairing_file).await {
+            Ok(v) => return Ok(v),
+            Err(e) => last_err = e,
+        }
+    }
+    Err(last_err)
+}
+
+pub(crate) async fn open_rsd_afc_via_lockdown_control(
+    host: Ipv4Addr,
+    lockdown_pairing: &PairingFile,
+    rp_pairing: &RpPairingFile,
+) -> Result<
+    (
+        idevice::tcp::handle::AdapterHandle,
+        RsdHandshake,
+        AfcClient,
+    ),
+    IdeviceError,
+> {
+    let provider = TcpProvider {
+        addr: IpAddr::V4(host),
+        scope_id: None,
+        pairing_file: lockdown_pairing.clone(),
+        label: "vtool-rp-lockdown".to_string(),
+    };
+    let svc = RemotePairingLockdownService::connect(&provider).await?;
+    let label = rp_host_label();
+    let mut client = svc.into_client(label.as_str())?;
+    let mut pf = rp_pairing.clone();
+    client
+        .connect(&mut pf, || async { String::new() })
+        .await?;
+    let encryption_key = client.encryption_key().to_vec();
+    let tunnel_port = client.create_tcp_listener().await?;
+    drop(client);
+    afc_from_rp_tunnel(host, &encryption_key, tunnel_port).await
+}
+
+pub(crate) async fn open_rsd_afc_via_lockdown_control_hosts(
+    hosts: &[Ipv4Addr],
+    lockdown_pairing: &PairingFile,
+    rp_pairing: &RpPairingFile,
+) -> Result<
+    (
+        idevice::tcp::handle::AdapterHandle,
+        RsdHandshake,
+        AfcClient,
+    ),
+    IdeviceError,
+> {
+    let mut last_err = IdeviceError::DeviceNotFound;
+    for host in hosts {
+        match open_rsd_afc_via_lockdown_control(*host, lockdown_pairing, rp_pairing).await {
+            Ok(v) => return Ok(v),
+            Err(e) => last_err = e,
+        }
+    }
+    Err(last_err)
 }
 
 /// USB-style: lockdownd → `remotepairingdeviced` → CDTunnel → RSD → MobileBackup2 (no LAN port scan).

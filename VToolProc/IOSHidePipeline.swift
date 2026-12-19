@@ -14,7 +14,8 @@ enum IOSHidePipeline {
             try? await Task.sleep(nanoseconds: 120_000_000)
         case .ios18to25, .ios26:
             if IOSVersionPolicy.usesDeviceAfcHide {
-                FlowTrace.log("prepare hide: device AFC tier — skip hotd0g prime")
+                FlowTrace.log("prepare hide: device AFC tier — minimuxer + RSD/AFC")
+                await prepareMinimuxerForDeviceAfcHide()
                 return
             }
             await Hotd0gBridge.primeCarrierForHideAsync(forceRefresh: false)
@@ -56,6 +57,22 @@ enum IOSHidePipeline {
     }
 
     /// Warm bookmark grants on `Library` / `Accounts` before Accounts3 replace (iOS 18–26 path).
+    @MainActor
+    private static func prepareMinimuxerForDeviceAfcHide() async {
+        MinimuxerBridge.runtimeWarmup()
+        let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        let pairingPath = docs.appendingPathComponent("pairingfile.mobiledevicepairing").path
+        let logDir = docs.path
+        let lockdownHost = LockdownHost.resolve(preferredVpnAddress: nil) { _ in false }
+        _ = MinimuxerBridge.setLockdownHost(lockdownHost)
+        let (code, err) = await RestoreSessionPipeline.startMinimuxerCore(
+            pairingPath: pairingPath,
+            logDir: logDir,
+            timeoutSeconds: 120
+        )
+        FlowTrace.log("hide AFC minimuxer_start code=\(code) err=\(err ?? "")")
+    }
+
     @MainActor
     private static func primeAccountsLibraryGrantsForLegacyHide() async {
         let connect = await Hotd0gBridge.connectDictAsync(maxAttempts: IOSVersionPolicy.hotd0gConnectMaxAttempts)

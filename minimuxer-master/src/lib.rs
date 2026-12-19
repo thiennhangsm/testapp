@@ -10,6 +10,7 @@ use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, RwLock};
 
+mod hide_afc;
 mod pairable_mdns;
 mod rppairing;
 mod usbmux_loopback;
@@ -153,7 +154,7 @@ fn normalize_lockdown_peer(host: Ipv4Addr) -> Ipv4Addr {
     host
 }
 
-fn lockdown_loopback_hosts() -> Vec<Ipv4Addr> {
+pub(crate) fn lockdown_loopback_hosts() -> Vec<Ipv4Addr> {
     let candidates = [
         Ipv4Addr::new(10, 7, 0, 1),
         normalize_lockdown_peer(lockdown_addr()),
@@ -269,7 +270,7 @@ fn rp_host_candidates() -> Vec<Ipv4Addr> {
 }
 
 /// Wi‑Fi / LAN first — on-device restore must reach local `remotepairingd`, not VPN-only loopback.
-fn rp_rsd_host_candidates() -> Vec<Ipv4Addr> {
+pub(crate) fn rp_rsd_host_candidates() -> Vec<Ipv4Addr> {
     let mut hosts = Vec::new();
     if let Ok(extra) = RP_EXTRA_HOSTS.lock() {
         for h in extra.iter() {
@@ -346,7 +347,7 @@ fn set_last_error(msg: impl Into<String>) {
 const WIRELESS_LOCKDOWN_DOMAIN: &str = "com.apple.mobile.wireless_lockdown";
 const LOCKDOWN_CONNECT_TIMEOUT: Duration = Duration::from_secs(12);
 
-async fn verify_lockdown_start_session(pairing: &PairingFile) -> bool {
+pub(crate) async fn verify_lockdown_start_session(pairing: &PairingFile) -> bool {
     for host in lockdown_loopback_hosts() {
         let provider = TcpProvider {
             addr: IpAddr::V4(host),
@@ -667,7 +668,7 @@ pub extern "C" fn minimuxer_version() -> *const c_char {
     concat!(
         "minimuxer-idevice ",
         env!("CARGO_PKG_VERSION"),
-        " ios26-27-hidden-mb2-2025-12\0"
+        " ios18-hide-afc-rsd-2025-12\0"
     )
     .as_ptr() as *const c_char
 }
