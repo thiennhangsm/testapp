@@ -949,13 +949,13 @@ static unsigned long long KrBootstrapInodeLimit(void) {
     // Aggressive fid scans exhaust siriactionsd sandbox-extension slots on iOS 27.3 RC.
     if (v.majorVersion >= 27 && v.minorVersion >= 3) return 384;
     if (v.majorVersion >= 27) return 768;
-    return 2048;
+    return 4096;
 }
 
 static NSTimeInterval KrBootstrapWallSeconds(void) {
     NSOperatingSystemVersion v = [[NSProcessInfo processInfo] operatingSystemVersion];
     if (v.majorVersion >= 27) return 6.0;
-    return 8.0;
+    return 14.0;
 }
 
 static BOOL CarrierFromResolveReply(NSData *inputBookmark) {
@@ -1226,11 +1226,11 @@ static unsigned long long FastFsGetPathLookup(NSString *path, NSString **outAnch
     const char *want = path.fileSystemRepresentation;
     if (!want) return 0;
 
-    NSArray<NSString *> *boots = @[@"/private/var/mobile/Library/Accounts", @"/private/var/mobile/Library", @"/private/var/mobile", @"/private/var"];
-    const char *bootCStrs[4] = {NULL, NULL, NULL, NULL};
+    NSArray<NSString *> *boots = @[@"/private/var/mobile/Library/Accounts", @"/private/var/mobile/Library", @"/private/var/mobile"];
+    const char *bootCStrs[3] = {NULL, NULL, NULL};
     NSUInteger bootCount = 0;
     for (NSString *b in boots) {
-        if ([path hasPrefix:b] && bootCount < 4) {
+        if ([path hasPrefix:b] && bootCount < 3) {
             bootCStrs[bootCount++] = b.fileSystemRepresentation;
         }
     }
@@ -1241,7 +1241,7 @@ static unsigned long long FastFsGetPathLookup(NSString *path, NSString **outAnch
     char buf[PATH_MAX];
     NSDate *t0 = [NSDate date];
     for (uint64_t ino = 1; ino <= 250000; ino++) {
-        if ((ino & 0x3FF) == 0 && -[t0 timeIntervalSinceNow] > 0.45) break;
+        if ((ino & 0x3FF) == 0 && -[t0 timeIntervalSinceNow] > 0.60) break;
         if (FsGetPath(buf, sizeof(buf), fsid, ino) < 0) continue;
         if (strcmp(buf, want) == 0) {
             L(@"fsgetpath direct hit %@ at fid=%llu", path, (unsigned long long)ino);
@@ -1290,9 +1290,9 @@ static unsigned long long ResolveInodeByWalk(NSString *path) {
         }
         [lock unlock];
     }
-    // Fast local lstat or fsgetpath lookup before slow XPC fid scan.
+    // Fast local lstat (only /private/var/mobile or deeper; /private/var fid=2 is not in LocalStorage) or fsgetpath.
     if (!anchor) {
-        for (NSString *boot in @[@"/private/var/mobile", @"/private/var"]) {
+        for (NSString *boot in @[@"/private/var/mobile/Library/Accounts", @"/private/var/mobile/Library", @"/private/var/mobile"]) {
             if (![path hasPrefix:boot]) continue;
             struct stat st;
             if (lstat(boot.fileSystemRepresentation, &st) == 0 && st.st_ino > 0) {
@@ -1313,13 +1313,12 @@ static unsigned long long ResolveInodeByWalk(NSString *path) {
             anchorIdx = fsAnchor.pathComponents.count;
         }
     }
-    // Bootstrap from the Data-volume home if nothing above the leaf was swept.
+    // Bootstrap from /private/var/mobile if nothing above the leaf was swept.
     if (!anchor) {
         NSDate *deadline = [NSDate dateWithTimeIntervalSinceNow:KrBootstrapWallSeconds()];
         unsigned long long inoMax = KrBootstrapInodeLimit();
-        for (NSString *boot in @[@"/private/var/mobile", @"/private/var"]) {
-            if (![path hasPrefix:boot]) continue;
-            // /private/var/mobile inode varies by device/OS (27.2–27.3 RC can exceed 512/2048).
+        NSString *boot = @"/private/var/mobile";
+        if ([path hasPrefix:boot]) {
             for (unsigned long long i = 1; i <= inoMax; i++) {
                 if ([deadline timeIntervalSinceNow] < 0) {
                     L(@"inode bootstrap timed out before fid=%llu (limit %llu)", i, inoMax);
@@ -1332,12 +1331,11 @@ static unsigned long long ResolveInodeByWalk(NSString *path) {
                     break;
                 }
             }
-            if (anchor) break;
         }
     }
     if (!anchor) return 0;
 
-    if ([anchor isEqualToString:@"/private/var/mobile"] || [anchor isEqualToString:@"/private/var"]) {
+    if ([anchor isEqualToString:@"/private/var/mobile"]) {
         NSLock *lock = BootAnchorLock();
         [lock lock];
         gBootAnchor = anchor;
