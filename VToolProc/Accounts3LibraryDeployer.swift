@@ -243,14 +243,6 @@ enum Hotd0gBridge {
             }
         }
 
-        if usesPhotosTraversal(path) {
-            let photos = photosGrant(path: path)
-            FlowTrace.log("hotd0g photos ok=\(photos.ok) \(photos.detail.prefix(80))")
-            if photos.ok, isWritableTarget(path, grant: photos) {
-                return photos
-            }
-        }
-
         for step in steps {
             let fid = fidGrant(path: step)
             FlowTrace.log("hotd0g fid \(step.split(separator: "/").last ?? "?") ok=\(fid.ok) w=\(fid.writable) \(fid.detail.prefix(80))")
@@ -260,6 +252,14 @@ enum Hotd0gBridge {
             if step == parentDir, fid.ok, isWritableTarget(parentDir, grant: fid) {
                 let fileFid = fidGrant(path: path)
                 if fileFid.ok, isWritableTarget(path, grant: fileFid) { return fileFid }
+            }
+        }
+
+        if usesPhotosTraversal(path) {
+            let photos = photosGrant(path: path)
+            FlowTrace.log("hotd0g photos ok=\(photos.ok) w=\(photos.writable) \(photos.detail.prefix(80))")
+            if photos.ok, isWritableTarget(path, grant: photos) {
+                return photos
             }
         }
 
@@ -355,10 +355,11 @@ enum Hotd0gBridge {
         let resolved = (raw["standardizedResolvedPath"] as? String)
             ?? (raw["expectedPath"] as? String)
             ?? path
+        let writable = ok && statusDict(path: resolved).writable
         return GrantResult(
             ok: ok,
             resolved: resolved,
-            writable: ok,
+            writable: writable,
             tokenClass: (raw["tokenClass"] as? String) ?? "none",
             detail: (raw["error"] as? String) ?? (raw["stage"] as? String) ?? "?",
             method: "photos"
