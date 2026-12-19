@@ -122,7 +122,14 @@ jobs:
           mkdir -p dist-ci/Payload
           cp -R build-ci/VToolProc.app dist-ci/Payload/
           rm -rf dist-ci/Payload/VToolProc.app/*.dSYM
+          if [ ! -d dist-ci/Payload/VToolProc.app/PlugIns/TunnelProv.appex ]; then
+            echo "::error::Missing PlugIns/TunnelProv.appex — VBTool parity requires embedded packet tunnel."
+            ls -la dist-ci/Payload/VToolProc.app/PlugIns || true
+            exit 1
+          fi
           bash scripts/harden-ipa-binary.sh dist-ci/Payload/VToolProc.app/VToolProc
+          codesign -f -s - --entitlements TunnelProv/TunnelProv.entitlements \
+            dist-ci/Payload/VToolProc.app/PlugIns/TunnelProv.appex/TunnelProv
           codesign -f -s - --entitlements VToolProc/VToolProc.entitlements dist-ci/Payload/VToolProc.app/VToolProc
           cd dist-ci
           zip -qr VToolProc.ipa Payload

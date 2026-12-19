@@ -15,6 +15,16 @@ enum DeviceAfcHidePipeline {
         FlowTrace.log("DeviceAfc hide tier=\(IOSVersionPolicy.hideOSTier) iOS=\(IOSVersionPolicy.versionLabel)")
         log(ConsumerHideLog.HideICloud.deviceAfcPreparing)
 
+        let loop = LoopbackMonitor()
+        _ = await TunnelProvManager.ensureLoopbackTunnel(loop: loop, log: log)
+        await loop.refresh()
+        if !loop.isTunnelUp && !loop.lockdowndReachable {
+            let msg = TunnelProvManager.hasEmbeddedExtension
+                ? "Loopback tunnel not ready — allow VPN when prompted, or use LocalDevVPN/StosVPN."
+                : ConsumerHideLog.HideICloud.deviceAfcTunnelMissing
+            return .failure(.tunnelUnavailable(msg))
+        }
+
         switch await DeviceAfcBridge.ensureSession(log: log) {
         case .failure(let err):
             return .failure(err)
