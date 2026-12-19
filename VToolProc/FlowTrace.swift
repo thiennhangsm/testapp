@@ -81,6 +81,7 @@ enum FlowTrace {
     static func mark(_ step: String) {
         guard persistenceEnabled else { return }
         let line = "\(ISO8601DateFormatter().string(from: Date())) \(step)"
+        NSLog("[VToolFlow] %@", line)
         UserDefaults.standard.set(line, forKey: stepKey)
         appendFile("\(line)\n")
         syncDiagnosticSnapshot()
@@ -88,6 +89,7 @@ enum FlowTrace {
 
     static func log(_ line: String) {
         guard persistenceEnabled else { return }
+        NSLog("[VToolFlow] %@", line)
         appendFile("\(line)\n")
         syncDiagnosticSnapshot()
     }

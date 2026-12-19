@@ -11,8 +11,8 @@ enum BuildInfo {
     static let windowsDesktopTool = "V-Tool"
     static let clientBuildStamp = "2026-12-17-vtool-accounts3-local-store-1.6.15"
 
-    /// File/trace crash UI — off for customer IPAs.
-    static let showInternalDiagnostics = false
+    /// File/trace crash UI — temporarily enabled for XSM iOS 18.7.12 live diagnostics.
+    static let showInternalDiagnostics = true
 
     /// On-screen activity log in Progress card.
     static var showConsumerActivityLog: Bool { true }
