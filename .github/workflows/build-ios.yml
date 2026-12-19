@@ -47,6 +47,11 @@ jobs:
           fi
           cp target/aarch64-apple-ios/release/libminimuxer.a ../Minimuxer/libminimuxer.a
           ls -lh ../Minimuxer/libminimuxer.a
+          if ! nm -gU ../Minimuxer/libminimuxer.a | grep -q vtool_device_afc_session_begin; then
+            echo "::error::libminimuxer.a missing vtool_device_afc_* exports (stale Rust cache?)"
+            nm -gU ../Minimuxer/libminimuxer.a | grep -E 'vtool_device_afc|minimuxer_' | head -n 40 || true
+            exit 1
+          fi
 
       - name: Build VToolProc.app (Release, iphoneos)
         run: |
@@ -71,7 +76,7 @@ jobs:
             echo "--- xcodebuild errors (last 40) ---"
             tail -n 120 xcodebuild-ci.log || true
             echo "--- filtered ---"
-            grep -iE 'error:|fatal error:|BUILD FAILED|The following build commands failed|nonzero exit|SwiftCompile' xcodebuild-ci.log | tail -n 60 || true
+            grep -iE 'error:|fatal error:|undefined symbol|BUILD FAILED|The following build commands failed|nonzero exit|SwiftCompile' xcodebuild-ci.log | tail -n 80 || true
             echo "--- concurrency / isolation hints ---"
             grep -E 'main actor-isolated|nonisolated context|Sendable' xcodebuild-ci.log | tail -n 20 || true
             if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then

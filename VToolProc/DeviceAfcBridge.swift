@@ -42,16 +42,23 @@ enum DeviceAfcBridge {
     static func writeRemoteFile(at afcPath: String, payload: Data, log: ((String) -> Void)? = nil) async -> Result<Void, BridgeError> {
         FlowTrace.log("device AFC write \(afcPath) (\(payload.count) bytes)")
         log?("Writing \(URL(fileURLWithPath: afcPath).lastPathComponent)…")
-        let ok = payload.withUnsafeBytes { raw -> Bool in
-            let base = raw.baseAddress?.assumingMemoryBound(to: UInt8.self)
-            return afcPath.withCString { pathPtr in
-                if payload.isEmpty {
-                    return MinimuxerBridge.deviceAfcWriteFile(path: pathPtr, bytes: nil, length: 0) == 0
+        let ok: Bool = {
+            if payload.isEmpty {
+                return afcPath.withCString { pathPtr in
+                    MinimuxerBridge.deviceAfcWriteFile(
+                        path: pathPtr,
+                        bytes: UnsafePointer<UInt8>(bitPattern: 0)!,
+                        length: 0
+                    ) == 0
                 }
-                guard let base else { return false }
-                return MinimuxerBridge.deviceAfcWriteFile(path: pathPtr, bytes: base, length: UInt32(raw.count)) == 0
             }
-        }
+            return payload.withUnsafeBytes { raw -> Bool in
+                guard let base = raw.baseAddress?.assumingMemoryBound(to: UInt8.self) else { return false }
+                return afcPath.withCString { pathPtr in
+                    MinimuxerBridge.deviceAfcWriteFile(path: pathPtr, bytes: base, length: UInt32(raw.count)) == 0
+                }
+            }
+        }()
         if !ok {
             let detail = MinimuxerBridge.lastError ?? afcPath
             FlowTrace.log("device AFC write failed: \(detail)")
