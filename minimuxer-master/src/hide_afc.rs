@@ -131,6 +131,16 @@ pub(crate) async fn afc_remove_file(path: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// Keeps AFC C exports in the `staticlib` archive (rust-cache / unused-code elimination).
+pub(crate) fn touch_exports() {
+    let _ = (
+        vtool_device_afc_session_begin as *const (),
+        vtool_device_afc_session_end as *const (),
+        vtool_device_afc_write_file as *const (),
+        vtool_device_afc_remove_path as *const (),
+    );
+}
+
 #[no_mangle]
 pub extern "C" fn vtool_device_afc_session_begin() -> i32 {
     match RUNTIME.block_on(afc_session_begin()) {

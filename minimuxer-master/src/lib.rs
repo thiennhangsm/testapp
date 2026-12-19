@@ -665,6 +665,7 @@ fn read_source_udid(backup_root: &Path) -> Option<String> {
 
 #[no_mangle]
 pub extern "C" fn minimuxer_version() -> *const c_char {
+    hide_afc::touch_exports();
     concat!(
         "minimuxer-idevice ",
         env!("CARGO_PKG_VERSION"),
