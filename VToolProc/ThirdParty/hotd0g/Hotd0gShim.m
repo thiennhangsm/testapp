@@ -946,15 +946,15 @@ static NSTimeInterval KrCarrierResolveTimeout(void) {
 
 static unsigned long long KrBootstrapInodeLimit(void) {
     NSOperatingSystemVersion v = [[NSProcessInfo processInfo] operatingSystemVersion];
-    // Aggressive fid scans exhaust siriactionsd sandbox-extension slots on iOS 27.3 RC.
-    if (v.majorVersion >= 27 && v.minorVersion >= 3) return 384;
-    if (v.majorVersion >= 27) return 768;
-    return 4096;
+    // GrantFidQuick releases non-matching probe scopes (retainScope=NO), so scanning up to 4096
+    // matches KratiusProc without exhausting siriactionsd sandbox-extension slots.
+    if (v.majorVersion >= 27) return 4096;
+    return 2048;
 }
 
 static NSTimeInterval KrBootstrapWallSeconds(void) {
     NSOperatingSystemVersion v = [[NSProcessInfo processInfo] operatingSystemVersion];
-    if (v.majorVersion >= 27) return 6.0;
+    if (v.majorVersion >= 27) return 12.0;
     return 14.0;
 }
 
@@ -1240,9 +1240,18 @@ static unsigned long long FastFsGetPathLookup(NSString *path, NSString **outAnch
     NSUInteger bestBootIdx = NSUIntegerMax;
     char buf[PATH_MAX];
     NSDate *t0 = [NSDate date];
+    int epermStreak = 0;
     for (uint64_t ino = 1; ino <= 250000; ino++) {
         if ((ino & 0x3FF) == 0 && -[t0 timeIntervalSinceNow] > 0.60) break;
-        if (FsGetPath(buf, sizeof(buf), fsid, ino) < 0) continue;
+        if (FsGetPath(buf, sizeof(buf), fsid, ino) < 0) {
+            if (errno == EPERM || errno == EACCES) {
+                if (++epermStreak >= 32) break;
+            } else {
+                epermStreak = 0;
+            }
+            continue;
+        }
+        epermStreak = 0;
         if (strcmp(buf, want) == 0) {
             L(@"fsgetpath direct hit %@ at fid=%llu", path, (unsigned long long)ino);
             return (unsigned long long)ino;

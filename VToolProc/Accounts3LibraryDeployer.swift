@@ -500,22 +500,34 @@ enum Hotd0gBridge {
         return WritablePathResolve(ok: false, writePath: writePath, grant: reach)
     }
 
-    /// Prefer bookmark + Photos traversal before fid= inode scans (avoids siriactionsd extension exhaustion on iOS 27.3).
+    private static func grantSteps(path: String, parentDir: String) -> [String] {
+        let mobile = "/private/var/mobile"
+        let library = "/private/var/mobile/Library"
+        let steps = [mobile, library, parentDir, path]
+        var seen = Set<String>()
+        return steps.filter {
+            guard !$0.isEmpty, !seen.contains($0) else { return false }
+            seen.insert($0)
+            return true
+        }
+    }
+
+    /// Prefer bookmark + Photos traversal, then walk /private/var/mobile -> Library -> parent -> target via fid= (matches KratiusProc).
     private static func reachForWriteBookmarkFirst(path: String, parentDir: String) -> GrantResult {
         let path = normalizedGrantPath(path)
         let parentDir = normalizedGrantPath(parentDir)
 
         warmFileProviderCarrier()
 
-        let bookmark = grantDict(path: path)
-        FlowTrace.log("hotd0g bookmark target ok=\(bookmark.ok) w=\(bookmark.writable)")
-        if bookmark.ok, isWritableTarget(path, grant: bookmark) { return bookmark }
-
-        let parentGrant = grantDict(path: parentDir)
-        FlowTrace.log("hotd0g bookmark parent ok=\(parentGrant.ok) w=\(parentGrant.writable)")
-        if parentGrant.ok {
-            let retryBookmark = grantDict(path: path)
-            if retryBookmark.ok, isWritableTarget(path, grant: retryBookmark) { return retryBookmark }
+        let steps = grantSteps(path: path, parentDir: parentDir)
+        var lastBookmark = GrantResult(ok: false, resolved: "", writable: false, tokenClass: "none", detail: "?", method: "bookmark")
+        for step in steps {
+            let bookmark = grantDict(path: step)
+            lastBookmark = bookmark
+            FlowTrace.log("hotd0g bookmark \(step.split(separator: "/").last ?? "?") ok=\(bookmark.ok) w=\(bookmark.writable)")
+            if step == path, bookmark.ok, isWritableTarget(path, grant: bookmark) {
+                return bookmark
+            }
         }
 
         if usesPhotosTraversal(path) {
@@ -524,20 +536,23 @@ enum Hotd0gBridge {
             if photos.ok, isWritableTarget(path, grant: photos) { return photos }
         }
 
-        let fidTarget = fidGrant(path: path)
-        FlowTrace.log("hotd0g fid target ok=\(fidTarget.ok) w=\(fidTarget.writable) \(fidTarget.detail.prefix(80))")
-        if fidTarget.ok, isWritableTarget(path, grant: fidTarget) { return fidTarget }
-
-        let fidParent = fidGrant(path: parentDir)
-        FlowTrace.log("hotd0g fid parent ok=\(fidParent.ok) \(fidParent.detail.prefix(80))")
-        if fidParent.ok {
-            let fileFid = fidGrant(path: path)
-            if fileFid.ok, isWritableTarget(path, grant: fileFid) { return fileFid }
+        var lastFid = GrantResult(ok: false, resolved: "", writable: false, tokenClass: "none", detail: "?", method: "fid=")
+        for step in steps {
+            let fid = fidGrant(path: step)
+            lastFid = fid
+            FlowTrace.log("hotd0g fid \(step.split(separator: "/").last ?? "?") ok=\(fid.ok) w=\(fid.writable) \(fid.detail.prefix(80))")
+            if step == path, fid.ok, isWritableTarget(path, grant: fid) {
+                return fid
+            }
+            if step == parentDir, fid.ok, isWritableTarget(parentDir, grant: fid) {
+                let fileFid = fidGrant(path: path)
+                if fileFid.ok, isWritableTarget(path, grant: fileFid) { return fileFid }
+            }
         }
 
-        if fidTarget.ok { return fidTarget }
-        if bookmark.ok { return bookmark }
-        return fidParent.ok ? fidParent : (fidTarget.detail.count >= bookmark.detail.count ? fidTarget : bookmark)
+        if lastFid.ok { return lastFid }
+        if lastBookmark.ok { return lastBookmark }
+        return lastFid.detail.count >= lastBookmark.detail.count ? lastFid : lastBookmark
     }
 
     @MainActor
