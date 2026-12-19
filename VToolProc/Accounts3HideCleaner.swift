@@ -42,10 +42,13 @@ enum Accounts3HideCleaner {
     /// Bundled IPA `Accounts3.sqlite` matches this device's Accounts schema tier.
     static func bundledPayloadSafeForCurrentTier(bundledPayload: Data) -> Bool {
         let bundledModern = hasModificationIDColumn(in: bundledPayload)
+        if let deviceHas = hasModificationIDColumn(at: IOSDeployPaths.accountsDatabasePath) {
+            return deviceHas == bundledModern
+        }
         switch IOSVersionPolicy.hideOSTier {
-        case .ios15to17, .ios18to25:
+        case .ios15to17:
             return !bundledModern
-        case .ios26, .ios27Plus:
+        case .ios18to25, .ios26, .ios27Plus:
             return bundledModern
         }
     }

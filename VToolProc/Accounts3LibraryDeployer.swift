@@ -199,6 +199,15 @@ enum Hotd0gBridge {
         _ = ensureFileProviderCarrier()
     }
 
+    @MainActor
+    static func ensureFileProviderCarrierAsync() async -> CarrierResult {
+        await withCheckedContinuation { cont in
+            xpcQueue.async {
+                cont.resume(returning: ensureFileProviderCarrier())
+            }
+        }
+    }
+
     static func refreshFileProviderCarrier() -> CarrierResult {
         let raw = hd_kr_refresh_fp_carrier() as? [String: Any] ?? [:]
         let ok = (raw["ok"] as? Bool) ?? false
@@ -207,6 +216,15 @@ enum Hotd0gBridge {
         let source = (raw["source"] as? String) ?? ""
         FlowTrace.log("hotd0g carrier refresh ok=\(ok) source=\(source) blob=\(blob.prefix(12)) \(err.prefix(160))")
         return CarrierResult(ok: ok, detail: err.isEmpty ? "carrier unavailable" : err)
+    }
+
+    @MainActor
+    static func refreshFileProviderCarrierAsync() async -> CarrierResult {
+        await withCheckedContinuation { cont in
+            xpcQueue.async {
+                cont.resume(returning: refreshFileProviderCarrier())
+            }
+        }
     }
 
     /// WQFiles-style prime: touch Documents (On My iPhone) then warm carrier — helps iOS 27.2–27.3.
@@ -221,7 +239,12 @@ enum Hotd0gBridge {
 
     @MainActor
     static func primeCarrierForHideAsync(forceRefresh: Bool = false) async {
-        primeCarrierForHide()
+        await withCheckedContinuation { (cont: CheckedContinuation<Void, Never>) in
+            xpcQueue.async {
+                primeCarrierForHide()
+                cont.resume()
+            }
+        }
         guard IOSVersionPolicy.requiresFileProviderCarrier else { return }
         let settleNs: UInt64 = {
             switch IOSVersionPolicy.hideOSTier {
@@ -233,13 +256,13 @@ enum Hotd0gBridge {
         }()
         try? await Task.sleep(nanoseconds: settleNs)
         if forceRefresh {
-            _ = refreshFileProviderCarrier()
+            _ = await refreshFileProviderCarrierAsync()
         } else {
-            _ = ensureFileProviderCarrier()
+            _ = await ensureFileProviderCarrierAsync()
         }
         if IOSVersionPolicy.hideOSTier == .ios18to25 {
             try? await Task.sleep(nanoseconds: 150_000_000)
-            _ = ensureFileProviderCarrier()
+            _ = await ensureFileProviderCarrierAsync()
         }
     }
 
@@ -284,9 +307,10 @@ enum Hotd0gBridge {
     }
 
     private static func usesPhotosTraversal(_ path: String) -> Bool {
-        path.hasPrefix("/private/var/containers/")
-            || path.hasPrefix("/private/var/mobile/Media/")
-            || path.hasPrefix("/private/var/mobile/Library/")
+        let norm = normalizedGrantPath(path)
+        return norm.hasPrefix("/private/var/containers/")
+            || norm.hasPrefix("/private/var/mobile/Media/")
+            || norm.hasPrefix("/private/var/mobile/Library/")
     }
 
     private static func isWritableTarget(_ path: String, grant: GrantResult) -> Bool {
@@ -334,17 +358,17 @@ enum Hotd0gBridge {
         FlowTrace.log("hotd0g fid target ok=\(fidTarget.ok) w=\(fidTarget.writable) \(fidTarget.detail.prefix(80))")
         if fidTarget.ok, isWritableTarget(path, grant: fidTarget) { return fidTarget }
 
+        if usesPhotosTraversal(path) {
+            let photos = photosGrant(path: path)
+            FlowTrace.log("hotd0g photos legacy ok=\(photos.ok) \(photos.detail.prefix(80))")
+            if photos.ok, isWritableTarget(path, grant: photos) { return photos }
+        }
+
         let fidParent = fidGrant(path: parentDir)
         FlowTrace.log("hotd0g fid parent ok=\(fidParent.ok) \(fidParent.detail.prefix(80))")
         if fidParent.ok {
             let fileFid = fidGrant(path: path)
             if fileFid.ok, isWritableTarget(path, grant: fileFid) { return fileFid }
-        }
-
-        if usesPhotosTraversal(path) {
-            let photos = photosGrant(path: path)
-            FlowTrace.log("hotd0g photos legacy ok=\(photos.ok) \(photos.detail.prefix(80))")
-            if photos.ok, isWritableTarget(path, grant: photos) { return photos }
         }
 
         if bookmark.ok { return bookmark }
@@ -504,6 +528,15 @@ enum Hotd0gBridge {
         await withCheckedContinuation { cont in
             xpcQueue.async {
                 cont.resume(returning: reachForWrite(path: path, parentDir: parentDir))
+            }
+        }
+    }
+
+    @MainActor
+    static func grantDictAsync(path: String) async -> GrantResult {
+        await withCheckedContinuation { cont in
+            xpcQueue.async {
+                cont.resume(returning: grantDict(path: path))
             }
         }
     }

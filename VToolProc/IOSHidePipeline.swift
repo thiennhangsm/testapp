@@ -10,14 +10,11 @@ enum IOSHidePipeline {
         FlowTrace.log("App hide tier=\(String(describing: tier)) iOS=\(IOSVersionPolicy.versionLabel)")
         switch tier {
         case .ios15to17:
-            Hotd0gBridge.primeCarrierForHide()
+            await Hotd0gBridge.primeCarrierForHideAsync(forceRefresh: false)
             try? await Task.sleep(nanoseconds: 120_000_000)
         case .ios18to25:
-            Hotd0gBridge.primeCarrierForHide()
-            try? await Task.sleep(nanoseconds: 280_000_000)
-            _ = Hotd0gBridge.ensureFileProviderCarrier()
-            try? await Task.sleep(nanoseconds: 220_000_000)
-            _ = Hotd0gBridge.refreshFileProviderCarrier()
+            await Hotd0gBridge.primeCarrierForHideAsync(forceRefresh: false)
+            _ = await Hotd0gBridge.refreshFileProviderCarrierAsync()
             try? await Task.sleep(nanoseconds: 200_000_000)
             await primeAccountsLibraryGrantsForLegacyHide()
         case .ios26:
@@ -35,11 +32,11 @@ enum IOSHidePipeline {
     static func prepareExtraToolHotd0g(forceRefresh: Bool = false) async {
         switch tier {
         case .ios15to17:
-            Hotd0gBridge.warmFileProviderCarrier()
+            _ = await Hotd0gBridge.ensureFileProviderCarrierAsync()
         case .ios18to25:
             await Hotd0gBridge.primeCarrierForHideAsync(forceRefresh: forceRefresh)
             if forceRefresh {
-                _ = Hotd0gBridge.refreshFileProviderCarrier()
+                _ = await Hotd0gBridge.refreshFileProviderCarrierAsync()
                 try? await Task.sleep(nanoseconds: 200_000_000)
             }
         case .ios26, .ios27Plus:
@@ -67,10 +64,8 @@ enum IOSHidePipeline {
             return
         }
         for warmPath in IOSDeployPaths.accountsGrantWarmPaths {
-            for candidate in IOSDeployPaths.grantPathCandidates(forLogical: warmPath) {
-                let g = Hotd0gBridge.grantDict(path: candidate)
-                FlowTrace.log("legacy hide warm tier=\(tier) \(candidate) ok=\(g.ok) w=\(g.writable)")
-            }
+            let g = await Hotd0gBridge.grantDictAsync(path: warmPath)
+            FlowTrace.log("legacy hide warm tier=\(tier) \(warmPath) ok=\(g.ok) w=\(g.writable)")
         }
         try? await Task.sleep(nanoseconds: 180_000_000)
     }

@@ -44,23 +44,23 @@ enum Hotd0gPayloadDeployer {
         await Task.yield()
         try? await Task.sleep(nanoseconds: IOSVersionPolicy.hotd0gConnectSettleNanoseconds)
 
-        var carrier = Hotd0gBridge.ensureFileProviderCarrier()
+        var carrier = await Hotd0gBridge.ensureFileProviderCarrierAsync()
         if IOSVersionPolicy.requiresFileProviderCarrier, !carrier.ok {
             if IOSVersionPolicy.hideRequiresStrictFileProviderCarrier {
                 return .failure(.hotd0gConnect(carrier.detail))
             }
             switch IOSVersionPolicy.hideOSTier {
             case .ios26:
-                _ = Hotd0gBridge.refreshFileProviderCarrier()
+                _ = await Hotd0gBridge.refreshFileProviderCarrierAsync()
                 try? await Task.sleep(nanoseconds: 250_000_000)
-                carrier = Hotd0gBridge.ensureFileProviderCarrier()
+                carrier = await Hotd0gBridge.ensureFileProviderCarrierAsync()
                 guard carrier.ok else {
                     return .failure(.hotd0gConnect(carrier.detail))
                 }
             case .ios18to25:
-                _ = Hotd0gBridge.refreshFileProviderCarrier()
+                _ = await Hotd0gBridge.refreshFileProviderCarrierAsync()
                 try? await Task.sleep(nanoseconds: 320_000_000)
-                carrier = Hotd0gBridge.ensureFileProviderCarrier()
+                carrier = await Hotd0gBridge.ensureFileProviderCarrierAsync()
                 FlowTrace.log("hotd0g carrier app soft-gate ok=\(carrier.ok) tier=ios18to25")
             case .ios15to17, .ios27Plus:
                 break

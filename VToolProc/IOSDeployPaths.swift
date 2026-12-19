@@ -161,29 +161,15 @@ enum IOSDeployPaths {
             seen.insert(t)
             out.append(t)
         }
-        let legacyMobile = usesLegacyMobilePathOrder
         let withoutPrivate: String? = norm.hasPrefix("/private/var/")
             ? String(norm.dropFirst("/private".count))
             : nil
         let withPrivate: String? = norm.hasPrefix("/var/") ? "/private" + norm : nil
-        if legacyMobile, let alt = withoutPrivate {
-            add(alt)
-            add(norm)
-        } else {
-            add(norm)
-            if let alt = withoutPrivate { add(alt) }
-        }
+        // Always try /private/var/... first: hotd0g ResolveInodeByWalk and photos traversal require /private/var/mobile.
+        add(norm)
         if let alt = withPrivate { add(alt) }
+        if let alt = withoutPrivate { add(alt) }
         return out
-    }
-
-    private static var usesLegacyMobilePathOrder: Bool {
-        switch IOSVersionPolicy.hideOSTier {
-        case .ios15to17, .ios18to25, .ios26:
-            return true
-        case .ios27Plus:
-            return false
-        }
     }
 
     static func parentDirectory(of path: String) -> String {
