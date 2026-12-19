@@ -23,7 +23,7 @@ enum IOSHidePipeline {
             try? await Task.sleep(nanoseconds: tier == .ios26 ? 400_000_000 : 200_000_000)
             await primeAccountsLibraryGrantsForLegacyHide()
         case .ios27Plus:
-            await Hotd0gBridge.primeCarrierForHideAsync(forceRefresh: true)
+            await Hotd0gBridge.primeCarrierForHideAsync(forceRefresh: false)
             try? await Task.sleep(nanoseconds: IOSVersionPolicy.hotd0gConnectSettleNanoseconds)
         }
     }
@@ -41,7 +41,7 @@ enum IOSHidePipeline {
                 try? await Task.sleep(nanoseconds: 200_000_000)
             }
         case .ios26, .ios27Plus:
-            await Hotd0gBridge.primeCarrierForHideAsync(forceRefresh: forceRefresh || tier == .ios27Plus)
+            await Hotd0gBridge.primeCarrierForHideAsync(forceRefresh: forceRefresh)
         }
     }
 

@@ -1216,63 +1216,6 @@ static NSLock *BootAnchorLock(void) {
 static NSString *gBootAnchor = nil;
 static unsigned long long gBootAnchorIno = 0;
 
-static unsigned long long FastFsGetPathLookup(NSString *path, NSString **outAnchor, unsigned long long *outAnchorIno) {
-    struct statfs sfs;
-    NSString *home = NSHomeDirectory();
-    if (statfs("/private/var/mobile", &sfs) != 0 && (!home.length || statfs(home.fileSystemRepresentation, &sfs) != 0)) {
-        return 0;
-    }
-    fsid_t fsid = sfs.f_fsid;
-    const char *want = path.fileSystemRepresentation;
-    if (!want) return 0;
-
-    NSArray<NSString *> *boots = @[@"/private/var/mobile/Library/Accounts", @"/private/var/mobile/Library", @"/private/var/mobile"];
-    const char *bootCStrs[3] = {NULL, NULL, NULL};
-    NSUInteger bootCount = 0;
-    for (NSString *b in boots) {
-        if ([path hasPrefix:b] && bootCount < 3) {
-            bootCStrs[bootCount++] = b.fileSystemRepresentation;
-        }
-    }
-
-    NSString *bestAnchor = nil;
-    unsigned long long bestAnchorIno = 0;
-    NSUInteger bestBootIdx = NSUIntegerMax;
-    char buf[PATH_MAX];
-    NSDate *t0 = [NSDate date];
-    int epermStreak = 0;
-    for (uint64_t ino = 1; ino <= 250000; ino++) {
-        if ((ino & 0x3FF) == 0 && -[t0 timeIntervalSinceNow] > 0.60) break;
-        if (FsGetPath(buf, sizeof(buf), fsid, ino) < 0) {
-            if (errno == EPERM || errno == EACCES) {
-                if (++epermStreak >= 32) break;
-            } else {
-                epermStreak = 0;
-            }
-            continue;
-        }
-        epermStreak = 0;
-        if (strcmp(buf, want) == 0) {
-            L(@"fsgetpath direct hit %@ at fid=%llu", path, (unsigned long long)ino);
-            return (unsigned long long)ino;
-        }
-        for (NSUInteger bi = 0; bi < bootCount && bi < bestBootIdx; bi++) {
-            if (bootCStrs[bi] && strcmp(buf, bootCStrs[bi]) == 0) {
-                bestAnchor = [NSString stringWithUTF8String:bootCStrs[bi]];
-                bestAnchorIno = (unsigned long long)ino;
-                bestBootIdx = bi;
-                break;
-            }
-        }
-    }
-    if (bestAnchor && outAnchor && outAnchorIno) {
-        *outAnchor = bestAnchor;
-        *outAnchorIno = bestAnchorIno;
-        L(@"fsgetpath anchor %@ at fid=%llu", bestAnchor, bestAnchorIno);
-    }
-    return 0;
-}
-
 static unsigned long long ResolveInodeByWalk(NSString *path) {
     NSDictionary<NSString *, NSNumber *> *map = BuildInoMap();
     NSNumber *known = map[path];
@@ -1299,52 +1242,37 @@ static unsigned long long ResolveInodeByWalk(NSString *path) {
         }
         [lock unlock];
     }
-    // Fast local lstat (only /private/var/mobile or deeper; /private/var fid=2 is not in LocalStorage) or fsgetpath.
-    if (!anchor) {
-        for (NSString *boot in @[@"/private/var/mobile/Library/Accounts", @"/private/var/mobile/Library", @"/private/var/mobile"]) {
-            if (![path hasPrefix:boot]) continue;
-            struct stat st;
-            if (lstat(boot.fileSystemRepresentation, &st) == 0 && st.st_ino > 0) {
-                anchor = boot; anchorIno = st.st_ino; anchorIdx = boot.pathComponents.count;
-                L(@"inode lstat hit %@ at fid=%llu", boot, anchorIno);
-                break;
-            }
-        }
-    }
-    if (!anchor) {
-        NSString *fsAnchor = nil;
-        unsigned long long fsAnchorIno = 0;
-        unsigned long long direct = FastFsGetPathLookup(path, &fsAnchor, &fsAnchorIno);
-        if (direct > 0) return direct;
-        if (fsAnchor.length && fsAnchorIno > 0) {
-            anchor = fsAnchor;
-            anchorIno = fsAnchorIno;
-            anchorIdx = fsAnchor.pathComponents.count;
-        }
-    }
-    // Bootstrap from /private/var/mobile if nothing above the leaf was swept.
+    // Bootstrap from the Data-volume home if nothing above the leaf was swept (matches KratiusProc).
     if (!anchor) {
         NSDate *deadline = [NSDate dateWithTimeIntervalSinceNow:KrBootstrapWallSeconds()];
         unsigned long long inoMax = KrBootstrapInodeLimit();
-        NSString *boot = @"/private/var/mobile";
-        if ([path hasPrefix:boot]) {
+        for (NSString *boot in @[@"/private/var/mobile", @"/private/var"]) {
+            if (![path hasPrefix:boot]) continue;
+            // /private/var/mobile inode varies by device/OS (27.2–27.3 RC can exceed 512/2048).
             for (unsigned long long i = 1; i <= inoMax; i++) {
                 if ([deadline timeIntervalSinceNow] < 0) {
                     L(@"inode bootstrap timed out before fid=%llu (limit %llu)", i, inoMax);
                     break;
                 }
                 NSDictionary *r = GrantFidQuick(i, 2.0);
-                if ([r[@"state"] isEqualToString:@"granted"] && [r[@"path"] isEqualToString:boot]) {
+                NSString *state = r[@"state"];
+                if ([state isEqualToString:@"absent"] ||
+                    ([state isEqualToString:@"error"] && [r[@"error"] isEqualToString:@"no carrier bookmark"])) {
+                    L(@"inode bootstrap aborted (%@: %@)", state, r[@"error"] ?: @"");
+                    break;
+                }
+                if ([state isEqualToString:@"granted"] && [r[@"path"] isEqualToString:boot]) {
                     anchor = boot; anchorIno = i; anchorIdx = boot.pathComponents.count;
                     L(@"inode bootstrap hit %@ at fid=%llu", boot, i);
                     break;
                 }
             }
+            if (anchor) break;
         }
     }
     if (!anchor) return 0;
 
-    if ([anchor isEqualToString:@"/private/var/mobile"]) {
+    if ([anchor isEqualToString:@"/private/var/mobile"] || [anchor isEqualToString:@"/private/var"]) {
         NSLock *lock = BootAnchorLock();
         [lock lock];
         gBootAnchor = anchor;

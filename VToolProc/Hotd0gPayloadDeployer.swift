@@ -35,7 +35,7 @@ enum Hotd0gPayloadDeployer {
         let absolutePath = Hotd0gBridge.normalizedGrantPath(absolutePath)
         let parentDirectory = Hotd0gBridge.normalizedGrantPath(parentDirectory)
 
-        let connect = await Hotd0gBridge.connectDictAsync(maxAttempts: IOSVersionPolicy.hotd0gConnectMaxAttempts)
+        let connect = Hotd0gBridge.connectDict(maxAttempts: IOSVersionPolicy.hotd0gConnectMaxAttempts)
         FlowTrace.log("hotd0g connect ok=\(connect.ok) detail=\(connect.detail)")
         guard connect.ok else {
             let hint = Hotd0gBridge.connectFailureHint(detail: connect.detail)
@@ -44,57 +44,22 @@ enum Hotd0gPayloadDeployer {
         await Task.yield()
         try? await Task.sleep(nanoseconds: IOSVersionPolicy.hotd0gConnectSettleNanoseconds)
 
-        var carrier = await Hotd0gBridge.ensureFileProviderCarrierAsync()
+        let carrier = Hotd0gBridge.ensureFileProviderCarrier()
         if IOSVersionPolicy.requiresFileProviderCarrier, !carrier.ok {
-            if IOSVersionPolicy.hideRequiresStrictFileProviderCarrier {
-                return .failure(.hotd0gConnect(carrier.detail))
-            }
-            switch IOSVersionPolicy.hideOSTier {
-            case .ios26:
-                _ = await Hotd0gBridge.refreshFileProviderCarrierAsync()
-                try? await Task.sleep(nanoseconds: 250_000_000)
-                carrier = await Hotd0gBridge.ensureFileProviderCarrierAsync()
-                guard carrier.ok else {
-                    return .failure(.hotd0gConnect(carrier.detail))
-                }
-            case .ios18to25:
-                _ = await Hotd0gBridge.refreshFileProviderCarrierAsync()
-                try? await Task.sleep(nanoseconds: 320_000_000)
-                carrier = await Hotd0gBridge.ensureFileProviderCarrierAsync()
-                FlowTrace.log("hotd0g carrier app soft-gate ok=\(carrier.ok) tier=ios18to25")
-            case .ios15to17, .ios27Plus:
-                break
-            }
+            return .failure(.hotd0gConnect(carrier.detail))
         }
 
-        let grantSeconds: TimeInterval = Accounts3HideLegacyPipeline.usesCodechuanDeletePath ? 24 : 0
-        let resolved: Hotd0gBridge.WritablePathResolve
-        if grantSeconds > 0 {
-            resolved = await Hotd0gBridge.resolveWritablePathWithTimeout(
-                path: absolutePath,
-                parentDir: parentDirectory,
-                seconds: grantSeconds
-            )
-        } else {
-            resolved = await Hotd0gBridge.resolveWritablePathAsync(path: absolutePath, parentDir: parentDirectory)
-        }
-        let reach = resolved.grant
-        FlowTrace.log("hotd0g reach ok=\(resolved.ok) method=\(reach.method) writable=\(reach.writable) \(reach.detail.prefix(120))")
-        guard resolved.ok else {
+        let reach = Hotd0gBridge.reachForWrite(path: absolutePath, parentDir: parentDirectory)
+        FlowTrace.log("hotd0g reach ok=\(reach.ok) method=\(reach.method) writable=\(reach.writable) \(reach.detail.prefix(120))")
+        guard reach.ok else {
             return .failure(.grantFailed(reach.detail.isEmpty ? "Library path not granted" : reach.detail))
         }
-        let writePath = resolved.writePath
-        if writePath == absolutePath {
-            FlowTrace.log("Access OK (\(reach.method)) → \(writePath)")
-        } else {
-            FlowTrace.log("Access OK (\(reach.method)) → \(writePath) (requested \(absolutePath))")
-        }
-        log?("Access granted.")
+        let writePath = reach.resolved.isEmpty ? absolutePath : reach.resolved
+        FlowTrace.log("Access OK (\(reach.method)) → \(writePath)")
+        log?("Access OK (\(reach.method))")
 
         let status = Hotd0gBridge.statusDict(path: writePath)
-        let legacyGrantRelaxed = IOSVersionPolicy.hideAppGrantOrder == .legacyBookmarkThenFid
-        let canTouch = status.writable || reach.writable || (legacyGrantRelaxed && resolved.ok)
-        guard canTouch else {
+        guard status.writable || reach.writable else {
             return .failure(.notWritable(writePath))
         }
 
@@ -203,16 +168,8 @@ enum Hotd0gPayloadDeployer {
         while case .failure(let err) = result, shouldRetryGrant(err), retriesLeft > 0 {
             retriesLeft -= 1
             log?("Retrying access (keep app open)…")
-            await IOSHidePipeline.prepareHotd0gDeployRetry()
-            let retrySettle: UInt64 = {
-                switch IOSVersionPolicy.hideOSTier {
-                case .ios27Plus: return 600_000_000
-                case .ios26: return 480_000_000
-                case .ios18to25: return 420_000_000
-                case .ios15to17: return 350_000_000
-                }
-            }()
-            try? await Task.sleep(nanoseconds: retrySettle)
+            Hotd0gBridge.primeCarrierForHide()
+            try? await Task.sleep(nanoseconds: IOSVersionPolicy.current.majorVersion >= 27 ? 600_000_000 : 450_000_000)
             result = await replacePayload(
                 at: absolutePath,
                 parentDirectory: parentDirectory,
