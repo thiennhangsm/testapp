@@ -15,7 +15,7 @@ extern "C" {
 
 int32_t vtool_device_afc_session_begin(void);
 void vtool_device_afc_session_end(void);
-int32_t vtool_device_afc_write_file(const char *path, const uint8_t *bytes, size_t len);
+int32_t vtool_device_afc_write_file(const char *path, const uint8_t *bytes, uint32_t len);
 int32_t vtool_device_afc_remove_path(const char *path);
 
 #ifdef __cplusplus

@@ -348,7 +348,7 @@ enum MinimuxerBridge {
     private enum DeadStripPin {
         static let discoverRemotepairingPort: @convention(c) () -> UInt16 = minimuxer_discover_remotepairing_port
         static let deviceAfcSessionBegin: @convention(c) () -> Int32 = vtool_device_afc_session_begin
-        static let deviceAfcWriteFile: @convention(c) (UnsafePointer<CChar>, UnsafePointer<UInt8>?, UInt) -> Int32 =
+        static let deviceAfcWriteFile: @convention(c) (UnsafePointer<CChar>, UnsafePointer<UInt8>?, UInt32) -> Int32 =
             vtool_device_afc_write_file
         static let deviceAfcRemovePath: @convention(c) (UnsafePointer<CChar>) -> Int32 = vtool_device_afc_remove_path
         static let deviceAfcSessionEnd: @convention(c) () -> Void = vtool_device_afc_session_end
@@ -389,7 +389,7 @@ enum MinimuxerBridge {
     static func deviceAfcWriteFile(
         path: UnsafePointer<CChar>,
         bytes: UnsafePointer<UInt8>?,
-        length: UInt
+        length: UInt32
     ) -> Int32 {
         vtool_device_afc_write_file(path, bytes, length)
     }

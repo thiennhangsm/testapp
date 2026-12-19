@@ -154,7 +154,7 @@ pub extern "C" fn vtool_device_afc_session_end() {
 pub extern "C" fn vtool_device_afc_write_file(
     path: *const c_char,
     bytes: *const u8,
-    len: usize,
+    len: u32,
 ) -> i32 {
     if path.is_null() || (len > 0 && bytes.is_null()) {
         set_last_error("vtool_device_afc_write_file: null argument");
@@ -170,7 +170,7 @@ pub extern "C" fn vtool_device_afc_write_file(
     let payload = if len == 0 {
         &[][..]
     } else {
-        unsafe { std::slice::from_raw_parts(bytes, len) }
+        unsafe { std::slice::from_raw_parts(bytes, len as usize) }
     };
     match RUNTIME.block_on(afc_write_bytes(path_str, payload)) {
         Ok(()) => {

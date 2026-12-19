@@ -36,7 +36,15 @@ jobs:
       - name: Build libminimuxer.a (aarch64-apple-ios)
         working-directory: minimuxer-master
         run: |
-          cargo build --release --target aarch64-apple-ios
+          set -o pipefail
+          cargo build --release --target aarch64-apple-ios 2>&1 | tee ../cargo-ios.log
+          status=${PIPESTATUS[0]}
+          if [ "$status" -ne 0 ]; then
+            echo "--- cargo errors (last 80) ---"
+            tail -n 80 ../cargo-ios.log || true
+            grep -E 'error\[E|^error:' ../cargo-ios.log | tail -n 40 || true
+            exit "$status"
+          fi
           cp target/aarch64-apple-ios/release/libminimuxer.a ../Minimuxer/libminimuxer.a
           ls -lh ../Minimuxer/libminimuxer.a
 

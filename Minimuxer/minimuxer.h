@@ -68,7 +68,7 @@ int32_t minimuxer_rp_pair_to(const char *host, uint16_t port, const char *save_p
 /** VBTool-style Hide: AFC over RSD/CDTunnel (requires minimuxer_start + RP pairing). */
 int32_t vtool_device_afc_session_begin(void);
 void vtool_device_afc_session_end(void);
-int32_t vtool_device_afc_write_file(const char *path, const uint8_t *bytes, size_t len);
+int32_t vtool_device_afc_write_file(const char *path, const uint8_t *bytes, uint32_t len);
 int32_t vtool_device_afc_remove_path(const char *path);
 
 #ifdef __cplusplus
