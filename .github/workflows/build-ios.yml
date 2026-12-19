@@ -33,6 +33,18 @@ jobs:
           workspaces: minimuxer-master
           save-if: "true"
 
+      - name: Swift FFI sanity (AFC pointers)
+        run: |
+          set -euo pipefail
+          if grep -qE 'UnsafePointer<UInt8>\?.*vtool_device_afc_write_file|vtool_device_afc_write_file.*UnsafePointer<UInt8>\?' VToolProc/MinimuxerBridge.swift; then
+            echo "::error::vtool_device_afc_write_file must use non-optional UnsafePointer<UInt8> in MinimuxerBridge.swift"
+            exit 1
+          fi
+          if test -f VToolProc/PacketTunnelHideManager.swift; then
+            echo "::error::Remove PacketTunnelHideManager.swift (breaks link without NetworkExtension target)"
+            exit 1
+          fi
+
       - name: Build libminimuxer.a (aarch64-apple-ios)
         working-directory: minimuxer-master
         run: |
@@ -47,9 +59,17 @@ jobs:
           fi
           cp target/aarch64-apple-ios/release/libminimuxer.a ../Minimuxer/libminimuxer.a
           ls -lh ../Minimuxer/libminimuxer.a
-          if ! nm -gU ../Minimuxer/libminimuxer.a | grep -q vtool_device_afc_session_begin; then
-            echo "::error::libminimuxer.a missing vtool_device_afc_* exports (stale Rust cache?)"
-            nm -gU ../Minimuxer/libminimuxer.a | grep -E 'vtool_device_afc|minimuxer_' | head -n 40 || true
+          # Cross-built arm64 staticlib: default `nm` on Intel macOS runners needs `-arch arm64`.
+          sym_list() {
+            if command -v llvm-nm >/dev/null 2>&1; then
+              llvm-nm -g --defined-only ../Minimuxer/libminimuxer.a
+            else
+              nm -arch arm64 -gU ../Minimuxer/libminimuxer.a 2>/dev/null || nm -gU ../Minimuxer/libminimuxer.a
+            fi
+          }
+          if ! sym_list | grep -q '_vtool_device_afc_session_begin\|vtool_device_afc_session_begin'; then
+            echo "::error::libminimuxer.a missing vtool_device_afc_* (cargo build hide_afc? wrong arch for nm?)"
+            sym_list | grep -E 'vtool_device_afc|minimuxer_version' | head -n 40 || true
             exit 1
           fi
 
