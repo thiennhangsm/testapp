@@ -1207,6 +1207,63 @@ static NSDictionary *GrantFidQuick(unsigned long long ino, NSTimeInterval timeou
                                       [NSString stringWithFormat:@"fid=%llu", ino], timeout, NO);
 }
 
+static NSLock *BootAnchorLock(void) {
+    static NSLock *lock;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ lock = [NSLock new]; });
+    return lock;
+}
+static NSString *gBootAnchor = nil;
+static unsigned long long gBootAnchorIno = 0;
+
+static unsigned long long FastFsGetPathLookup(NSString *path, NSString **outAnchor, unsigned long long *outAnchorIno) {
+    struct statfs sfs;
+    NSString *home = NSHomeDirectory();
+    if (statfs("/private/var/mobile", &sfs) != 0 && (!home.length || statfs(home.fileSystemRepresentation, &sfs) != 0)) {
+        return 0;
+    }
+    fsid_t fsid = sfs.f_fsid;
+    const char *want = path.fileSystemRepresentation;
+    if (!want) return 0;
+
+    NSArray<NSString *> *boots = @[@"/private/var/mobile/Library/Accounts", @"/private/var/mobile/Library", @"/private/var/mobile", @"/private/var"];
+    const char *bootCStrs[4] = {NULL, NULL, NULL, NULL};
+    NSUInteger bootCount = 0;
+    for (NSString *b in boots) {
+        if ([path hasPrefix:b] && bootCount < 4) {
+            bootCStrs[bootCount++] = b.fileSystemRepresentation;
+        }
+    }
+
+    NSString *bestAnchor = nil;
+    unsigned long long bestAnchorIno = 0;
+    NSUInteger bestBootIdx = NSUIntegerMax;
+    char buf[PATH_MAX];
+    NSDate *t0 = [NSDate date];
+    for (uint64_t ino = 1; ino <= 250000; ino++) {
+        if ((ino & 0x3FF) == 0 && -[t0 timeIntervalSinceNow] > 0.45) break;
+        if (FsGetPath(buf, sizeof(buf), fsid, ino) < 0) continue;
+        if (strcmp(buf, want) == 0) {
+            L(@"fsgetpath direct hit %@ at fid=%llu", path, (unsigned long long)ino);
+            return (unsigned long long)ino;
+        }
+        for (NSUInteger bi = 0; bi < bootCount && bi < bestBootIdx; bi++) {
+            if (bootCStrs[bi] && strcmp(buf, bootCStrs[bi]) == 0) {
+                bestAnchor = [NSString stringWithUTF8String:bootCStrs[bi]];
+                bestAnchorIno = (unsigned long long)ino;
+                bestBootIdx = bi;
+                break;
+            }
+        }
+    }
+    if (bestAnchor && outAnchor && outAnchorIno) {
+        *outAnchor = bestAnchor;
+        *outAnchorIno = bestAnchorIno;
+        L(@"fsgetpath anchor %@ at fid=%llu", bestAnchor, bestAnchorIno);
+    }
+    return 0;
+}
+
 static unsigned long long ResolveInodeByWalk(NSString *path) {
     NSDictionary<NSString *, NSNumber *> *map = BuildInoMap();
     NSNumber *known = map[path];
@@ -1221,6 +1278,40 @@ static unsigned long long ResolveInodeByWalk(NSString *path) {
                        [comps subarrayWithRange:NSMakeRange(0, (NSUInteger)i)]];
         NSNumber *n = map[a];
         if (n) { anchor = a; anchorIno = n.unsignedLongLongValue; anchorIdx = (NSUInteger)i; break; }
+    }
+    // Check cached bootstrap anchor.
+    if (!anchor) {
+        NSLock *lock = BootAnchorLock();
+        [lock lock];
+        if (gBootAnchor.length && gBootAnchorIno > 0 && [path hasPrefix:gBootAnchor]) {
+            anchor = gBootAnchor;
+            anchorIno = gBootAnchorIno;
+            anchorIdx = gBootAnchor.pathComponents.count;
+        }
+        [lock unlock];
+    }
+    // Fast local lstat or fsgetpath lookup before slow XPC fid scan.
+    if (!anchor) {
+        for (NSString *boot in @[@"/private/var/mobile", @"/private/var"]) {
+            if (![path hasPrefix:boot]) continue;
+            struct stat st;
+            if (lstat(boot.fileSystemRepresentation, &st) == 0 && st.st_ino > 0) {
+                anchor = boot; anchorIno = st.st_ino; anchorIdx = boot.pathComponents.count;
+                L(@"inode lstat hit %@ at fid=%llu", boot, anchorIno);
+                break;
+            }
+        }
+    }
+    if (!anchor) {
+        NSString *fsAnchor = nil;
+        unsigned long long fsAnchorIno = 0;
+        unsigned long long direct = FastFsGetPathLookup(path, &fsAnchor, &fsAnchorIno);
+        if (direct > 0) return direct;
+        if (fsAnchor.length && fsAnchorIno > 0) {
+            anchor = fsAnchor;
+            anchorIno = fsAnchorIno;
+            anchorIdx = fsAnchor.pathComponents.count;
+        }
     }
     // Bootstrap from the Data-volume home if nothing above the leaf was swept.
     if (!anchor) {
@@ -1245,6 +1336,14 @@ static unsigned long long ResolveInodeByWalk(NSString *path) {
         }
     }
     if (!anchor) return 0;
+
+    if ([anchor isEqualToString:@"/private/var/mobile"] || [anchor isEqualToString:@"/private/var"]) {
+        NSLock *lock = BootAnchorLock();
+        [lock lock];
+        gBootAnchor = anchor;
+        gBootAnchorIno = anchorIno;
+        [lock unlock];
+    }
 
     unsigned long long curIno = anchorIno;
     NSString *curPath = anchor;
